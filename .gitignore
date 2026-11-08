@@ -1,0 +1,6 @@
+__pycache__/
+data/
+*.py[cod]
+.env
+
+config.py
