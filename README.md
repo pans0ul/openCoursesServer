@@ -1,0 +1,176 @@
+# 知课 · 公开课索引
+
+聚合 B站、YouTube、网易公开课等平台的公开课字幕，支持按关键词检索字幕内容，命中后直接跳转到视频对应播放进度。
+
+- **搜索结果跳到原平台学习**，本项目只做索引
+- **字幕与视频进度一一对应**，B站/YouTube 点击时间戳直接定位
+
+---
+
+## 快速复现（本地运行）
+
+```bash
+git clone https://github.com/你的用户名/openCoursesServer.git
+cd openCoursesServer
+
+# 配置登录凭据（见下方说明）
+cp .env.example .env
+# 编辑 .env，填入 BILIBILI_SESSDATA 和 YOUTUBE_API_KEY
+
+# 一键构建索引 + 启动
+bash bootstrap.sh
+python3 server.py
+# 访问 http://127.0.0.1:8000
+```
+
+---
+
+## 配置说明
+
+复制 `.env.example` 为 `.env`，填入以下两个值：
+
+| 变量 | 用途 | 获取方式 |
+|------|------|---------|
+| `BILIBILI_SESSDATA` | B站登录态，用于获取字幕 | 浏览器登录 bilibili.com → F12 → Application → Cookies → 复制 `SESSDATA` 的值 |
+| `YOUTUBE_API_KEY` | YouTube 搜索和播放列表 | [console.cloud.google.com](https://console.cloud.google.com) → 启用 YouTube Data API v3 → 创建 API 密钥 |
+
+> `.env` 已在 `.gitignore` 中，不会被提交。
+
+---
+
+## 日常同步
+
+```bash
+# 同步网易公开课 / 云课堂目录元数据
+python3 ingest.py
+
+# 从 courses_list.txt 批量抓 B站字幕
+python3 ingest_bilibili.py --bvids $(grep -v '^\s*#' courses_list.txt | awk '{print $1}' | tr '\n' ' ')
+
+# 搜索关键词抓取
+python3 ingest_bilibili.py --search "机器学习 公开课" --max 20
+python3 ingest_bilibili.py --bvids BV1xxxx BV1yyyy   # 指定 BV 号
+```
+
+---
+
+## 如何贡献
+
+### 方式一：推荐课程（零门槛）
+
+[提交一个 Issue](../../issues/new?template=recommend_course.md)，填写课程名和 BV 号，维护者会定期录入。
+
+### 方式二：提交 PR 添加 BV 号（推荐）
+
+1. Fork 本仓库
+2. 编辑 `courses_list.txt`，添加 BV 号和课程名：
+   ```
+   BV1xxxxxxxxxxxx  # 课程名（学科）
+   ```
+3. 提交 Pull Request
+
+### 方式三：贡献字幕 JSONL（支持任意平台）
+
+适合有字幕文件（`.vtt` / `.srt`）或想贡献 YouTube 字幕的情况。
+
+**B站导出 JSONL（不直接写数据库）：**
+```bash
+python3 ingest_bilibili.py --bvids BV1xxxx --export my_subtitles.jsonl
+```
+
+**VTT 文件转换：**
+```bash
+python3 contrib/vtt_to_jsonl.py \
+    --file lecture1.vtt lecture2.vtt \
+    --platform "Coursera" \
+    --title "机器学习" \
+    --url "https://www.coursera.org/learn/machine-learning" \
+    --output my_subtitles.jsonl
+```
+
+**SRT 文件转换：**
+```bash
+python3 contrib/srt_to_jsonl.py \
+    --file lecture1.srt \
+    --platform "学堂在线" \
+    --title "概率论与数理统计" \
+    --url "https://www.xuetangx.com/course/..." \
+    --output my_subtitles.jsonl
+```
+
+**YouTube 字幕导出（需安装依赖）：**
+```bash
+pip install youtube-transcript-api
+
+# 单个视频
+python3 contrib/youtube_to_jsonl.py --video-id J7DzL2_Na80 --output my_subtitles.jsonl
+
+# 播放列表（需要 YOUTUBE_API_KEY）
+python3 contrib/youtube_to_jsonl.py --playlist PLxxxxxx --output my_subtitles.jsonl
+
+# 关键词搜索
+python3 contrib/youtube_to_jsonl.py --search "MIT linear algebra" --max 10 --output my_subtitles.jsonl
+```
+
+生成的 `.jsonl` 文件可以直接提交到 PR，或本地导入：
+```bash
+python3 ingest.py --captions my_subtitles.jsonl
+```
+
+---
+
+## JSONL 格式说明
+
+每行一条字幕，贡献者可以手工编写：
+
+```json
+{"course":{"platform":"平台名","title":"课程标题","url":"https://..."},"video_id":"唯一ID","start_ms":18780,"end_ms":24270,"text":"字幕文字","source_url":""}
+```
+
+| 字段 | 类型 | 说明 |
+|------|------|------|
+| `course.platform` | 字符串 | 平台名，如 `B站公开课`、`YouTube`、`Coursera` |
+| `course.title` | 字符串 | 课程标题 |
+| `course.url` | 字符串 | 课程页面链接（用于跳转） |
+| `video_id` | 字符串 | 视频唯一标识（同一课程不同分P用不同 ID） |
+| `start_ms` | 整数 | 字幕开始时间（毫秒） |
+| `end_ms` | 整数 | 字幕结束时间（毫秒） |
+| `text` | 字符串 | 字幕文字 |
+| `source_url` | 字符串 | 字幕来源地址（可为空） |
+
+---
+
+## 接口文档
+
+服务默认运行在 `http://127.0.0.1:8000`。
+
+| 接口 | 说明 |
+|------|------|
+| `GET /api/health` | 课程数、字幕数、来源状态 |
+| `GET /api/search?q=关键词&category=计算机` | 课程搜索 |
+| `GET /api/search_subtitles?q=关键词&limit=20` | 字幕全文搜索，返回时间戳 |
+
+---
+
+## 数据来源现状
+
+| 平台 | 状态 | 说明 |
+|------|------|------|
+| B站公开课 | ✅ 已接入 | 需要 BILIBILI_SESSDATA，运行 `ingest_bilibili.py` |
+| YouTube | ✅ 已接入 | 需要 YOUTUBE_API_KEY，运行 `ingest_youtube.py` 或 `contrib/youtube_to_jsonl.py` |
+| 网易公开课 | ✅ 元数据已接入 | 公开目录，无字幕 |
+| 网易云课堂 | ✅ 元数据已接入 | 公开目录，无字幕 |
+| 中国大学MOOC | ⚠️ 待授权 | 需平台分配 `ICOURSE_APP_ID` / `ICOURSE_APP_SECRET` |
+| 爱课程 | ⚠️ 待授权 | 目录由前端动态加载 |
+| 学堂在线 | ⚠️ 待授权 | 字幕需平台授权 |
+| Coursera / TED 等 | 🔧 手动导入 | 用 `contrib/vtt_to_jsonl.py` 或 `contrib/srt_to_jsonl.py` |
+
+---
+
+## 估算
+
+| 规模 | 字幕条数 | 数据库大小 |
+|------|---------|----------|
+| 当前（22门B站课） | ~43万条 | ~127 MB |
+| 100 门 | ~200万条 | ~580 MB |
+| 500 门 | ~1000万条 | ~2.9 GB |
