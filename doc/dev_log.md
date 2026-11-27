@@ -16,14 +16,14 @@
 
 | 模块 | 文件 | 状态 |
 |------|------|------|
-| 网易公开课 / 云课堂目录爬取 | `ingest.py` | ✅ |
-| B站公开课字幕爬取（需 BILIBILI_SESSDATA） | `ingest_bilibili.py` | ✅ |
-| YouTube 字幕爬取（需 YOUTUBE_API_KEY） | `ingest_youtube.py` | ✅ |
-| VTT 字幕文件转 JSONL | `contrib/vtt_to_jsonl.py` | ✅ |
-| SRT 字幕文件转 JSONL | `contrib/srt_to_jsonl.py` | ✅ |
-| YouTube 单视频/播放列表导出 JSONL | `contrib/youtube_to_jsonl.py` | ✅ |
-| B站字幕导出 JSONL（不写库，供贡献者用） | `ingest_bilibili.py --export` | ✅ |
-| 课程去重工具 | `dedup.py` | ✅ |
+| 网易公开课 / 云课堂目录爬取 | `scripts/ingest.py` | ✅ |
+| B站公开课字幕爬取（需 BILIBILI_SESSDATA） | `scripts/ingest_bilibili.py` | ✅ |
+| YouTube 字幕爬取（需 YOUTUBE_API_KEY） | `scripts/ingest_youtube.py` | ✅ |
+| VTT 字幕文件转 JSONL | `scripts/converters/vtt_to_jsonl.py` | ✅ |
+| SRT 字幕文件转 JSONL | `scripts/converters/srt_to_jsonl.py` | ✅ |
+| YouTube 单视频/播放列表导出 JSONL | `scripts/converters/youtube_to_jsonl.py` | ✅ |
+| B站字幕导出 JSONL（不写库，供贡献者用） | `scripts/ingest_bilibili.py --export` | ✅ |
+| 课程去重工具 | `scripts/dedup.py` | ✅ |
 
 ### 数据库（SQLite）
 
@@ -70,7 +70,7 @@
 | 线性代数的本质·3B1B | 1,116 |
 | 机器学习白板推导系列 | 0（无CC字幕）|
 
-### 服务端（server.py）
+### 服务端（scripts/server.py）
 
 | 接口 | 路径 | 说明 |
 |------|------|------|
@@ -124,7 +124,7 @@
 ### 贡献与复现
 
 - `courses_list.txt` — BV 号清单，PR 贡献
-- `bootstrap.sh` — 一键复现脚本
+- `scripts/bootstrap.sh` — 一键复现脚本
 - `.env.example` / `config.example.py` — 配置模板
 - `.github/ISSUE_TEMPLATE/recommend_course.md` — 推荐课程 Issue 模板
 
@@ -132,10 +132,10 @@
 
 ## 待办 / 下一步
 
-- [ ] 重新跑 `ingest_bilibili.py` 更新课程封面（`cover_url` 字段）
+- [ ] 重新跑 `scripts/ingest_bilibili.py` 更新课程封面（`cover_url` 字段）
 - [ ] 在 `config.py` 填入 LLM Key，启用 Agent 问答
 - [ ] 继续抓更多学科的 B 站公开课字幕
-- [ ] 接入 YouTube 公开课字幕（`ingest_youtube.py`）
+- [ ] 接入 YouTube 公开课字幕（`scripts/ingest_youtube.py`）
 - [ ] 部署到公网服务器
 - [ ] 实现 API Key 鉴权和额度计数中间件
 - [ ] 申请接入审核后台（管理界面）

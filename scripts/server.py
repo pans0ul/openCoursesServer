@@ -19,9 +19,12 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
-from taxonomy import TAXONOMY, classify_course
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from taxonomy import TAXONOMY, classify_course
 
 # ── 加载 .env ─────────────────────────────────────────────────────────────
 def _load_env():

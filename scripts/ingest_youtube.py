@@ -5,25 +5,31 @@ YouTube 公开课字幕爬取适配器
 需要安装：pip install youtube-transcript-api
 
 用法：
-    python3 ingest_youtube.py --search "linear algebra MIT" --max 20
-    python3 ingest_youtube.py --playlist PLxxxxxx
-    python3 ingest_youtube.py --video-ids dQw4w9WgXcQ xxxxxxxxxxx
+    python3 scripts/ingest_youtube.py --search "linear algebra MIT" --max 20
+    python3 scripts/ingest_youtube.py --playlist PLxxxxxx
+    python3 scripts/ingest_youtube.py --video-ids dQw4w9WgXcQ xxxxxxxxxxx
 """
 import argparse
 import hashlib
 import json
 import os
+import sys
 import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+from pathlib import Path
 
-from server import connect, course_type_for
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.server import connect, course_type_for
 from taxonomy import classify_course, classics_tags
 
 # 自动加载 .env 文件
 def _load_env():
-    env_path = os.path.join(os.path.dirname(__file__), ".env")
+    env_path = ROOT / ".env"
     if not os.path.exists(env_path):
         return
     with open(env_path, encoding="utf-8") as f:
@@ -133,7 +139,10 @@ def get_transcript(video_id):
     except ImportError:
         raise RuntimeError("请安装：pip install youtube-transcript-api")
     try:
-        transcript_list = YouTubeTranscriptApi.list_transcripts(video_id)
+        api = YouTubeTranscriptApi()
+        # youtube-transcript-api 1.x replaced the class method with an instance method.
+        transcript_list = (api.list(video_id) if hasattr(api, "list")
+                           else YouTubeTranscriptApi.list_transcripts(video_id))
         # 优先手动中文字幕
         for lang in ("zh-CN", "zh-Hans", "zh", "zh-TW"):
             try:

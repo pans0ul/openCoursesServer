@@ -3,7 +3,7 @@
 将 .vtt 字幕文件转换为知课 JSONL 格式。
 
 用法：
-    python3 contrib/vtt_to_jsonl.py \
+    python3 scripts/converters/vtt_to_jsonl.py \
         --file lecture1.vtt \
         --platform "Coursera" \
         --title "机器学习" \
@@ -11,7 +11,7 @@
         --output subtitles.jsonl
 
 多个文件（同一课程不同分P）：
-    python3 contrib/vtt_to_jsonl.py \
+    python3 scripts/converters/vtt_to_jsonl.py \
         --file lec1.vtt lec2.vtt lec3.vtt \
         --platform "Coursera" \
         --title "机器学习" \

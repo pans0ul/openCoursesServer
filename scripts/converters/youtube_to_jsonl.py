@@ -6,25 +6,25 @@
 
 用法：
     # 单个视频
-    python3 contrib/youtube_to_jsonl.py --video-id J7DzL2_Na80 --output subtitles.jsonl
+    python3 scripts/converters/youtube_to_jsonl.py --video-id J7DzL2_Na80 --output subtitles.jsonl
 
     # 多个视频
-    python3 contrib/youtube_to_jsonl.py \
+    python3 scripts/converters/youtube_to_jsonl.py \
         --video-ids J7DzL2_Na80 xxxxxxxxxxx \
         --output subtitles.jsonl
 
     # 播放列表（需要 YOUTUBE_API_KEY）
-    python3 contrib/youtube_to_jsonl.py \
+    python3 scripts/converters/youtube_to_jsonl.py \
         --playlist PLxxxxxxxxxxxxxxxx \
         --output subtitles.jsonl
 
     # 关键词搜索（需要 YOUTUBE_API_KEY）
-    python3 contrib/youtube_to_jsonl.py \
+    python3 scripts/converters/youtube_to_jsonl.py \
         --search "MIT linear algebra" --max 10 \
         --output subtitles.jsonl
 
 输出的 JSONL 文件可用以下命令导入：
-    python3 ingest.py --captions subtitles.jsonl
+    python3 scripts/ingest.py --captions subtitles.jsonl
 """
 import argparse
 import json
@@ -37,7 +37,7 @@ from pathlib import Path
 
 # 自动加载 .env
 def _load_env():
-    env_path = Path(__file__).resolve().parent.parent / ".env"
+    env_path = Path(__file__).resolve().parents[2] / ".env"
     if not env_path.exists():
         return
     with open(env_path, encoding="utf-8") as f:
@@ -234,7 +234,7 @@ def main():
             time.sleep(0.5)
 
     print(f"\n完成：{total} 条字幕写入 {args.output}")
-    print(f"导入命令：python3 ingest.py --captions {args.output}")
+    print(f"导入命令：python3 scripts/ingest.py --captions {args.output}")
 
 
 if __name__ == "__main__":

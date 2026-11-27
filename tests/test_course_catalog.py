@@ -4,8 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import server
-from ingest import import_captions, import_courses
+from scripts import server
+from scripts.ingest import import_captions, import_courses
 from taxonomy import TAXONOMY, classify_course
 
 

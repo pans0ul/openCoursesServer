@@ -11,28 +11,34 @@ B站公开课字幕爬取适配器
   获取方式：浏览器登录 bilibili.com → F12 → Application → Cookies → 复制 SESSDATA 的值
 
 用法：
-    python3 ingest_bilibili.py --search "线性代数 公开课" --max 20
-    python3 ingest_bilibili.py --bvids BV1xx411c7mQ BV1yy411d7Rz
-    python3 ingest_bilibili.py --series 1234567          # 合集 media_id
-    python3 ingest_bilibili.py --check-auth              # 检查登录态是否有效
+    python3 scripts/ingest_bilibili.py --search "线性代数 公开课" --max 20
+    python3 scripts/ingest_bilibili.py --bvids BV1xx411c7mQ BV1yy411d7Rz
+    python3 scripts/ingest_bilibili.py --series 1234567          # 合集 media_id
+    python3 scripts/ingest_bilibili.py --check-auth              # 检查登录态是否有效
 """
 import argparse
 import hashlib
 import json
 import os
 import re
+import sys
 import time
 import urllib.parse
 from datetime import datetime, timezone
+from pathlib import Path
 
 import requests
 
-from server import connect, course_type_for
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.server import connect, course_type_for
 from taxonomy import classify_course, classics_tags
 
 # 自动加载 .env 文件
 def _load_env():
-    env_path = os.path.join(os.path.dirname(__file__), ".env")
+    env_path = ROOT / ".env"
     if not os.path.exists(env_path):
         return
     with open(env_path, encoding="utf-8") as f:
@@ -291,7 +297,7 @@ def export_bvids(s, bvids, output, verbose=True):
                 print(f"  错误 {bvid}: {e}")
             time.sleep(0.8)
     print(f"\n完成：{total} 条字幕写入 {output}")
-    print(f"导入命令：python3 ingest.py --captions {output}")
+    print(f"导入命令：python3 scripts/ingest.py --captions {output}")
     return total
 
 

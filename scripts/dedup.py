@@ -1,12 +1,19 @@
 #!/usr/bin/env python3
 """
 去重脚本：删除相同课程（完全相同标题、相同导师+高相似、URL相同）
-运行：python3 dedup.py           # 预览
-      python3 dedup.py --apply   # 实际删除
+运行：python3 scripts/dedup.py           # 预览
+      python3 scripts/dedup.py --apply   # 实际删除
 """
 import argparse
 import re
-from server import connect
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.server import connect
 
 
 def normalize(s):

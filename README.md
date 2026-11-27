@@ -18,8 +18,8 @@ cp .env.example .env
 # 编辑 .env，填入 BILIBILI_SESSDATA 和 YOUTUBE_API_KEY
 
 # 一键构建索引 + 启动
-bash bootstrap.sh
-python3 server.py
+bash scripts/bootstrap.sh
+python3 scripts/server.py
 # 访问 http://127.0.0.1:8000
 ```
 
@@ -42,14 +42,14 @@ python3 server.py
 
 ```bash
 # 同步网易公开课 / 云课堂目录元数据
-python3 ingest.py
+python3 scripts/ingest.py
 
 # 从 courses_list.txt 批量抓 B站字幕
-python3 ingest_bilibili.py --bvids $(grep -v '^\s*#' courses_list.txt | awk '{print $1}' | tr '\n' ' ')
+python3 scripts/ingest_bilibili.py --bvids $(grep -v '^\s*#' courses_list.txt | awk '{print $1}' | tr '\n' ' ')
 
 # 搜索关键词抓取
-python3 ingest_bilibili.py --search "机器学习 公开课" --max 20
-python3 ingest_bilibili.py --bvids BV1xxxx BV1yyyy   # 指定 BV 号
+python3 scripts/ingest_bilibili.py --search "机器学习 公开课" --max 20
+python3 scripts/ingest_bilibili.py --bvids BV1xxxx BV1yyyy   # 指定 BV 号
 ```
 
 ---
@@ -75,12 +75,12 @@ python3 ingest_bilibili.py --bvids BV1xxxx BV1yyyy   # 指定 BV 号
 
 **B站导出 JSONL（不直接写数据库）：**
 ```bash
-python3 ingest_bilibili.py --bvids BV1xxxx --export my_subtitles.jsonl
+python3 scripts/ingest_bilibili.py --bvids BV1xxxx --export my_subtitles.jsonl
 ```
 
 **VTT 文件转换：**
 ```bash
-python3 contrib/vtt_to_jsonl.py \
+python3 scripts/converters/vtt_to_jsonl.py \
     --file lecture1.vtt lecture2.vtt \
     --platform "Coursera" \
     --title "机器学习" \
@@ -90,7 +90,7 @@ python3 contrib/vtt_to_jsonl.py \
 
 **SRT 文件转换：**
 ```bash
-python3 contrib/srt_to_jsonl.py \
+python3 scripts/converters/srt_to_jsonl.py \
     --file lecture1.srt \
     --platform "学堂在线" \
     --title "概率论与数理统计" \
@@ -103,18 +103,18 @@ python3 contrib/srt_to_jsonl.py \
 pip install youtube-transcript-api
 
 # 单个视频
-python3 contrib/youtube_to_jsonl.py --video-id J7DzL2_Na80 --output my_subtitles.jsonl
+python3 scripts/converters/youtube_to_jsonl.py --video-id J7DzL2_Na80 --output my_subtitles.jsonl
 
 # 播放列表（需要 YOUTUBE_API_KEY）
-python3 contrib/youtube_to_jsonl.py --playlist PLxxxxxx --output my_subtitles.jsonl
+python3 scripts/converters/youtube_to_jsonl.py --playlist PLxxxxxx --output my_subtitles.jsonl
 
 # 关键词搜索
-python3 contrib/youtube_to_jsonl.py --search "MIT linear algebra" --max 10 --output my_subtitles.jsonl
+python3 scripts/converters/youtube_to_jsonl.py --search "MIT linear algebra" --max 10 --output my_subtitles.jsonl
 ```
 
 生成的 `.jsonl` 文件可以直接提交到 PR，或本地导入：
 ```bash
-python3 ingest.py --captions my_subtitles.jsonl
+python3 scripts/ingest.py --captions my_subtitles.jsonl
 ```
 
 只有课程元数据（例如平台提供的评分汇总）时，也可以用每行一条课程记录的 JSONL 导入：
@@ -122,7 +122,7 @@ python3 ingest.py --captions my_subtitles.jsonl
 {"course":{"platform":"平台名","title":"课程标题","url":"https://...","access_type":"free","rating":{"value":4.8,"scale":5,"count":126,"source":"课程页","checked_at":"2026-11-24"}}}
 ```
 ```bash
-python3 ingest.py --courses course_metadata.jsonl
+python3 scripts/ingest.py --courses course_metadata.jsonl
 ```
 
 ---
@@ -187,13 +187,13 @@ POST /api/account/keys/<key-id>/revoke   撤销 key
 
 | 平台 | 状态 | 说明 |
 |------|------|------|
-| B站公开课 | ✅ 已接入 | 需要 BILIBILI_SESSDATA，运行 `ingest_bilibili.py` |
-| YouTube | ✅ 已接入 | 需要 YOUTUBE_API_KEY，运行 `ingest_youtube.py` 或 `contrib/youtube_to_jsonl.py` |
+| B站公开课 | ✅ 已接入 | 需要 BILIBILI_SESSDATA，运行 `scripts/ingest_bilibili.py` |
+| YouTube | ✅ 已接入 | 需要 YOUTUBE_API_KEY，运行 `scripts/ingest_youtube.py` 或 `scripts/converters/youtube_to_jsonl.py` |
 | 网易公开课 | ✅ 元数据已接入 | 公开目录，无字幕 |
 | 网易云课堂 | ✅ 元数据已接入 | 公开目录，无字幕 |
 | 中国大学MOOC | ⚠️ 待授权 | 需平台分配 `ICOURSE_APP_ID` / `ICOURSE_APP_SECRET` |
 | 学堂在线 | ⚠️ 待授权 | 字幕需平台授权 |
-| Coursera / TED 等 | 🔧 手动导入 | 用 `contrib/vtt_to_jsonl.py` 或 `contrib/srt_to_jsonl.py` |
+| Coursera / TED 等 | 🔧 手动导入 | 用 `scripts/converters/vtt_to_jsonl.py` 或 `scripts/converters/srt_to_jsonl.py` |
 
 ---
 

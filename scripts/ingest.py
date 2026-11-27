@@ -7,15 +7,21 @@ import math
 import os
 import secrets
 import re
+import sys
 import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 from html.parser import HTMLParser
+from pathlib import Path
 
-from server import connect
-from server import course_type_for
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from scripts.server import connect
+from scripts.server import course_type_for
 from taxonomy import TAXONOMY, classify_course, classics_tags
 
 USER_AGENT = "OpenCourseIndex/0.1 (public catalog metadata only)"

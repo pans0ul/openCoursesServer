@@ -3,7 +3,7 @@
 将 .srt 字幕文件转换为知课 JSONL 格式。
 
 用法：
-    python3 contrib/srt_to_jsonl.py \
+    python3 scripts/converters/srt_to_jsonl.py \
         --file lecture1.srt \
         --platform "网易公开课" \
         --title "斯坦福机器学习" \
@@ -11,7 +11,7 @@
         --output subtitles.jsonl
 
 多文件：
-    python3 contrib/srt_to_jsonl.py \
+    python3 scripts/converters/srt_to_jsonl.py \
         --file ep1.srt ep2.srt ep3.srt \
         --platform "中国大学MOOC" --title "概率论" \
         --url "https://www.icourse163.org/course/..." \

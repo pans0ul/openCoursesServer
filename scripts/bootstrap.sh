@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # bootstrap.sh — 从零复现知课索引（含字幕）
 # 运行前提：Python 3.10+，已安装 requests
-# 用法：bash bootstrap.sh
+# 用法：bash scripts/bootstrap.sh
 
 set -e
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 echo "=== 知课索引 · 一键复现 ==="
 echo ""
@@ -55,7 +55,7 @@ if [ -z "$BILIBILI_SESSDATA" ]; then
     echo "⚠️  未设置 BILIBILI_SESSDATA（B站字幕需要登录态）"
     echo "   获取方式：浏览器登录 bilibili.com → F12 → Application → Cookies → 复制 SESSDATA 的值"
     echo "   填入 .env 文件后重新运行此脚本，或手动运行："
-    echo "   export BILIBILI_SESSDATA=你的值 && python3 ingest_bilibili.py --bvids <BV号>"
+    echo "   export BILIBILI_SESSDATA=你的值 && python3 scripts/ingest_bilibili.py --bvids <BV号>"
     echo ""
 else
     echo "✓ BILIBILI_SESSDATA 已配置"
@@ -72,7 +72,7 @@ echo ""
 
 # ── 4. 同步课程元数据（网易公开课等，不需要账号）────────────────────────
 echo "=== Step 1: 同步公开目录课程元数据 ==="
-python3 ingest.py
+python3 scripts/ingest.py
 echo ""
 
 # ── 5. 从 courses_list.txt 批量抓 B站字幕 ────────────────────────────────
@@ -82,7 +82,7 @@ if [ -n "$BILIBILI_SESSDATA" ]; then
     COUNT=$(echo $BVIDS | wc -w)
     echo "  courses_list.txt 中共 $COUNT 个视频"
     echo "  开始抓取（可能需要几分钟）…"
-    python3 ingest_bilibili.py --bvids $BVIDS
+    python3 scripts/ingest_bilibili.py --bvids $BVIDS
     echo ""
 else
     echo "=== Step 2: 跳过 B站字幕（未配置 BILIBILI_SESSDATA）==="
@@ -92,7 +92,7 @@ fi
 # ── 6. 显示结果 ────────────────────────────────────────────────────────────
 echo "=== 索引构建完成 ==="
 python3 -c "
-from server import connect
+from scripts.server import connect
 with connect() as db:
     c = db.execute('SELECT count(*) FROM courses').fetchone()[0]
     s = db.execute('SELECT count(*) FROM subtitles').fetchone()[0]
@@ -101,5 +101,5 @@ with connect() as db:
 "
 echo ""
 echo "启动服务："
-echo "  python3 server.py"
+echo "  python3 scripts/server.py"
 echo "访问：http://127.0.0.1:8000"
