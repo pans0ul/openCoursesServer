@@ -12,7 +12,7 @@ from taxonomy import TAXONOMY, classify_course
 class CourseCatalogTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        server.DB_PATH = Path(self.temp_dir.name) / "courses.sqlite3"
+        server.DB_PATH = Path(self.temp_dir.name) / "courses_catalog.db"
 
     def tearDown(self):
         self.temp_dir.cleanup()

@@ -4,6 +4,8 @@
 const PLATFORMS = [
   {name:'B站公开课',  short:'Bilibili',mark:'B', color:'#fb7299', logo:'/logos/Bilibili-cover.jpg', url:'https://www.bilibili.com/',    desc:'B站公开课与大学课程'},
   {name:'YouTube',    short:'YouTube',mark:'▶', color:'#ff0000', logo:'/logos/youtube-logo-black-background-c0ox70fh7xg5rvli.jpg', url:'https://www.youtube.com/',     desc:'全球公开课与名校讲座'},
+  {name:'网易公开课', short:'网易公开课',mark:'网',color:'#d9252b',logo:'/logos/netease-open-courses.png',url:'https://open.163.com/',desc:'名校课程与公开讲座'},
+  {name:'网易云课堂', short:'网易云课堂',mark:'云',color:'#2c7acb',logo:'/logos/netease-cloud-courses.png',url:'https://study.163.com/',desc:'在线课程与职业学习'},
   {name:'中国大学MOOC',short:'中国大学MOOC',mark:'大',color:'#e85b51', url:'https://www.icourse163.org/',  desc:'高校精品在线课程'},
   {name:'学堂在线',   short:'学堂',   mark:'堂',color:'#42a17c', url:'https://www.xuetangx.com/',    desc:'清华发起的慕课平台'},
 ];
@@ -287,7 +289,7 @@ function renderSources() {
     return `<a class="platform-card" href="${p.url}" target="_blank" rel="noopener">
       ${p.logo ? `<img class="platform-logo-image" src="${p.logo}" alt="${esc(displayPlatform(p.name))} logo" loading="lazy">` : `<span class="platform-logo" style="background:${p.color}">${p.mark}</span>`}
       <span>
-        <strong>${language === 'en' ? ({'B站公开课':'Bilibili','中国大学MOOC':'China University MOOC','学堂在线':'XuetangX'}[p.name] || p.name) : p.name}</strong>
+        <strong>${esc(displayPlatform(p.name))}</strong>
         <small>${live ? tx('已接入','Connected') : src?.status === 'authorization_required' ? tx('待平台授权','Awaiting platform authorization') : (language === 'en' ? ({'B站公开课与大学课程':'Bilibili courses and university lectures','全球公开课与名校讲座':'Open courses and university lectures worldwide','高校精品在线课程':'University online courses','清华发起的慕课平台':'MOOC platform founded by Tsinghua'}[p.desc] || p.desc) : p.desc)}</small>
       </span>
       <span class="platform-arrow">↗</span>

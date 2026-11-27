@@ -43,7 +43,7 @@ try:
     import config as cfg
 except ImportError:
     class cfg:
-        DB_PATH = Path(os.environ.get("OPENCOURSESSERVER_DB", ROOT / "data" / "courses.sqlite3"))
+        DB_PATH = Path(os.environ.get("OPENCOURSESSERVER_DB", ROOT / "data" / "courses_catalog.db"))
         HOST = os.environ.get("OPENCOURSESSERVER_HOST", "0.0.0.0")
         PORT = int(os.environ.get("OPENCOURSESSERVER_PORT", "8000"))
         OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
