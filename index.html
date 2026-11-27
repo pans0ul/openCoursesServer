@@ -4,7 +4,7 @@
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
   <meta name="theme-color" content="#f7f8fa"/>
-  <title>果真 · 真人公开课数据开放平台</title>
+  <title>果真Server 真实公开课数据开放平台</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -72,12 +72,28 @@
     .apply-close{position:absolute;top:16px;right:20px;background:none;border:none;font-size:1.4rem;cursor:pointer;color:var(--text-3)}
     .apply-success{text-align:center;padding:20px 0}
     .apply-success .success-icon{font-size:3rem;margin-bottom:12px}
+    .brand-logo{width:36px;height:36px;display:block;border-radius:10px;flex:none}
+    .footer-brand .brand-logo{width:30px;height:30px}
+    .modal .brand-logo{width:48px;height:48px;margin:0 auto}
+    .account-panel{width:min(560px,100%);max-height:90vh;overflow:auto;text-align:left}
+    .auth-tabs{display:flex;gap:8px;margin:18px 0}
+    .auth-tabs button{flex:1;border:1px solid #e0e2e8;background:#fff;border-radius:8px;padding:9px}
+    .auth-tabs button.active{background:#1c1c1e;color:#fff}
+    .account-summary,.key-row{border:1px solid #e8eaed;border-radius:10px;padding:14px;margin:12px 0}
+    .account-summary strong{font-size:22px}.key-row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+    .key-row small{color:#6b6f7e;display:block}.key-actions{display:flex;gap:8px;align-items:center}
+    .key-actions button,.account-toolbar button{border:1px solid #c7cad5;background:white;border-radius:7px;padding:7px 10px}
+    .key-reveal{background:#fff4c4;border-radius:8px;padding:12px;word-break:break-all}
+    .account-toolbar{display:flex;justify-content:space-between;align-items:center;gap:8px}
+    .lang-button{border:1px solid #c7cad5;background:white;border-radius:9999px;padding:9px 12px;font-size:12px}
+    .platform-logo-image{width:42px;height:30px;object-fit:contain;flex:none;border-radius:4px;background:#fff}
+    .course-cover img.cover-platform-logo{display:block;width:100%;height:100%;max-height:none;object-fit:cover;border-radius:12px 12px 0 0}
   </style>
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="#top" aria-label="果真首页">
-      <span class="brand-mark">果</span><span>果真</span>
+      <img class="brand-logo" src="/logos/guozhen.svg" alt="果真Server logo"/><span>果真Server</span>
     </a>
     <nav class="main-nav" aria-label="主导航">
       <a class="active" href="#discover">发现课程</a>
@@ -85,9 +101,9 @@
       <a href="#sources">课程平台</a>
     </nav>
     <div class="top-actions">
-      <button class="icon-button" aria-label="收藏" title="收藏夹">♡</button>
       <button class="apply-open-btn" id="applyBtn">申请接入</button>
       <button class="login-button" id="loginBtn">登录 / 注册</button>
+      <button class="lang-button" id="langBtn" type="button">EN</button>
       <button class="menu-button" id="menuBtn" aria-label="打开菜单">☰</button>
     </div>
   </header>
@@ -97,7 +113,7 @@
       <div class="hero-copy">
         <div class="eyebrow"><span class="eyebrow-spark">✳</span> OPEN LEARNING INDEX</div>
         <h1>好课不必到处找<span class="hero-highlight">，</span><br>一搜就能学。</h1>
-        <p class="hero-subtitle">真人公开课数据开放平台</p>
+      <p class="hero-subtitle">真实公开课数据开放平台</p>
       </div>
       <div class="search-wrap">
         <form id="searchForm" class="search-box">
@@ -128,13 +144,22 @@
 
     <section class="quick-row" aria-label="课程分类">
       <div class="quick-label">从感兴趣的开始 <span>↘</span></div>
-      <button class="category active" data-category="全部"><span class="cat-icon all">✳</span>全部课程</button>
-      <button class="category" data-category="计算机"><span class="cat-icon code">⌘</span>计算机</button>
-      <button class="category" data-category="人文社科"><span class="cat-icon people">◎</span>人文社科</button>
-      <button class="category" data-category="数学科学"><span class="cat-icon science">∑</span>数学科学</button>
-      <button class="category" data-category="经管"><span class="cat-icon biz">↗</span>经管</button>
-      <button class="category" data-category="艺术设计"><span class="cat-icon art">◒</span>艺术设计</button>
-      <button class="category" data-category="语言"><span class="cat-icon lang">文</span>语言</button>
+      <button class="category active" data-category="全部">全部课程</button>
+      <button class="category" data-category="数学与统计">数学与统计</button>
+      <button class="category" data-category="自然科学">自然科学</button>
+      <button class="category" data-category="计算机与信息">计算机与信息</button>
+      <button class="category" data-category="工程与技术">工程与技术</button>
+      <button class="category" data-category="农林与食品">农林与食品</button>
+      <button class="category" data-category="医学与健康">医学与健康</button>
+      <button class="category" data-category="经济与金融">经济与金融</button>
+      <button class="category" data-category="管理与商业">管理与商业</button>
+      <button class="category" data-category="法律与公共事务">法律与公共事务</button>
+      <button class="category" data-category="社会科学与心理">社会科学与心理</button>
+      <button class="category" data-category="人文与历史">人文与历史</button>
+      <button class="category" data-category="语言与教育">语言与教育</button>
+      <button class="category" data-category="艺术与设计">艺术与设计</button>
+      <button class="category" data-category="体育与生活">体育与生活</button>
+      <button class="category" data-category="跨学科与通识">跨学科与通识</button>
     </section>
 
     <section class="content-section" id="resultsSection">
@@ -218,23 +243,34 @@
   </main>
 
   <footer>
-    <a class="brand footer-brand" href="#top"><span class="brand-mark">果</span><span>果真</span></a>
-    <span>真人公开课数据开放平台 · 课程内容及播放由原平台提供</span>
-    <span>© 2025 果真</span>
+    <a class="brand footer-brand" href="#top"><img class="brand-logo" src="/logos/guozhen.svg" alt="果真Server logo"/><span>果真Server</span></a>
+    <span>真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
+    <span>© 2026 果真Server</span>
   </footer>
 
   <div class="toast" id="toast" role="status"></div>
 
   <!-- 登录弹窗 -->
   <div class="modal-backdrop" id="loginModal" hidden>
-    <div class="modal">
+    <div class="modal account-panel">
       <button class="modal-close" id="closeModal">×</button>
-      <div class="brand-mark">果</div>
-      <h3>登录果真</h3>
-      <p>登录后收藏课程，继续你的学习旅程。</p>
-      <input placeholder="手机号 / 邮箱"/>
-      <button class="modal-submit" id="modalSubmit">继续</button>
-      <small>演示版本，暂未接入账号服务</small>
+      <img class="brand-logo" src="/logos/guozhen.svg" alt="果真Server logo"/>
+      <div id="authPanel">
+        <h3 id="authTitle">登录果真Server</h3>
+        <p id="authDescription">登录后管理 API key、查看使用量和收藏课程。</p>
+        <div class="auth-tabs"><button class="active" data-auth-mode="login" id="loginTab">登录</button><button data-auth-mode="register" id="registerTab">注册</button></div>
+        <input id="authName" placeholder="昵称" autocomplete="nickname" hidden/>
+        <input id="authEmail" type="email" placeholder="邮箱" autocomplete="email"/>
+        <input id="authPassword" type="password" placeholder="密码（至少 8 位）" autocomplete="current-password"/>
+        <button class="modal-submit" id="authSubmit">登录</button>
+      </div>
+      <div id="accountDashboard" hidden>
+        <div class="account-toolbar"><div><h3 id="accountName"></h3><small id="accountEmail"></small></div><button id="logoutBtn">退出登录</button></div>
+        <div class="account-summary"><span>本月 API 使用量</span><br><strong id="usageValue">0 / 0</strong><small id="usageReset"></small></div>
+        <h4>API keys</h4><div id="apiKeyList"></div>
+        <button class="modal-submit" id="createKeyBtn">创建 API key</button>
+        <p class="key-reveal" id="keyReveal" hidden></p>
+      </div>
     </div>
   </div>
 
@@ -293,8 +329,8 @@
       <span class="agent-title">果真助手</span>
       <button class="agent-close" id="agentClose">×</button>
     </div>
-    <div class="agent-msgs" id="agentMsgs">
-      <div class="msg bot">你好！我是果真 AI 助手，可以帮你推荐课程、解答学习问题。试试问我：「推荐入门机器学习的课程」</div>
+      <div class="agent-msgs" id="agentMsgs">
+        <div class="msg bot" id="agentGreeting">你好！我是果真 AI 助手，可以帮你推荐课程、解答学习问题。试试问我：「推荐入门机器学习的课程」</div>
     </div>
     <div class="agent-input-row">
       <input class="agent-input" id="agentInput" placeholder="问我任何关于公开课的问题…"/>

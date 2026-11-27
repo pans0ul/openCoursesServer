@@ -64,8 +64,8 @@ def parse_vtt(text: str):
     return segments
 
 
-def convert(files, platform, title, url, output, video_id_prefix=""):
-    course = {"platform": platform, "title": title, "url": url}
+def convert(files, platform, title, url, output, video_id_prefix="", access_type="unknown"):
+    course = {"platform": platform, "title": title, "url": url, "access_type": access_type}
     total = 0
     with open(output, "a", encoding="utf-8") as fp:
         for f in files:
@@ -97,10 +97,12 @@ def main():
     parser.add_argument("--platform", required=True, help="平台名，如 Coursera、TED、学堂在线")
     parser.add_argument("--title",    required=True, help="课程标题")
     parser.add_argument("--url",      required=True, help="课程页面 URL")
+    parser.add_argument("--access-type", choices=("free", "unknown"), default="unknown",
+                        help="课程收费状态；确认免费后传 free，默认 unknown（需核实后才公开检索）")
     parser.add_argument("--output",   default="subtitles.jsonl", help="输出文件（默认 subtitles.jsonl，追加模式）")
     parser.add_argument("--video-id", dest="video_id", default="", help="视频 ID 前缀（可选，默认用文件名）")
     args = parser.parse_args()
-    convert(args.file, args.platform, args.title, args.url, args.output, args.video_id)
+    convert(args.file, args.platform, args.title, args.url, args.output, args.video_id, args.access_type)
 
 
 if __name__ == "__main__":

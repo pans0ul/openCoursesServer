@@ -2,12 +2,59 @@
 
 // ── 平台配置 ──────────────────────────────────────────────────────────────
 const PLATFORMS = [
-  {name:'B站公开课',  short:'B站',    mark:'B', color:'#fb7299', url:'https://www.bilibili.com/',    desc:'B站公开课与大学课程'},
-  {name:'YouTube',    short:'YouTube',mark:'▶', color:'#ff0000', url:'https://www.youtube.com/',     desc:'全球公开课与名校讲座'},
-  {name:'中国大学MOOC',short:'MOOC',  mark:'大',color:'#e85b51', url:'https://www.icourse163.org/',  desc:'高校精品在线课程'},
-  {name:'爱课程',     short:'爱课程', mark:'爱',color:'#5a8cc4', url:'https://www.icourses.cn/',     desc:'国家级课程资源'},
+  {name:'B站公开课',  short:'Bilibili',mark:'B', color:'#fb7299', logo:'/logos/Bilibili-cover.jpg', url:'https://www.bilibili.com/',    desc:'B站公开课与大学课程'},
+  {name:'YouTube',    short:'YouTube',mark:'▶', color:'#ff0000', logo:'/logos/youtube-logo-black-background-c0ox70fh7xg5rvli.jpg', url:'https://www.youtube.com/',     desc:'全球公开课与名校讲座'},
+  {name:'中国大学MOOC',short:'中国大学MOOC',mark:'大',color:'#e85b51', url:'https://www.icourse163.org/',  desc:'高校精品在线课程'},
   {name:'学堂在线',   short:'学堂',   mark:'堂',color:'#42a17c', url:'https://www.xuetangx.com/',    desc:'清华发起的慕课平台'},
 ];
+
+const EN = {
+  '果真首页':'GuozhenServer home','主导航':'Main navigation','发现课程':'Discover courses','字幕搜索':'Subtitle search','课程平台':'Course platforms',
+  '申请接入':'API access','登录 / 注册':'Sign in / Register','登录':'Sign in','注册':'Register','登录果真Server':'Sign in to GuozhenServer',
+  '真实公开课数据开放平台':'Open Course Data Platform','好课不必到处找':'No more searching everywhere for great courses','一搜就能学。':'Find a course and start learning.',
+  '搜索课程或字幕：线性代数、机器学习、梯度下降…':'Search courses or captions: linear algebra, machine learning…','搜索课程或字幕':'Search courses or captions',
+  '搜索':'Search','搜课程，也搜视频字幕':'Search courses and video captions','热门：':'Popular:','线性代数':'Linear algebra','机器学习':'Machine learning','心理学':'Psychology','特征向量':'Eigenvectors',
+  '从感兴趣的开始':'Browse by subject','全部课程':'All courses','数学与统计':'Mathematics & Statistics','自然科学':'Natural Sciences','计算机与信息':'Computer Science & IT','工程与技术':'Engineering & Technology','农林与食品':'Agriculture & Food','医学与健康':'Medicine & Health','经济与金融':'Economics & Finance','管理与商业':'Management & Business','法律与公共事务':'Law & Public Affairs','社会科学与心理':'Social Sciences & Psychology','人文与历史':'Humanities & History','语言与教育':'Languages & Education','艺术与设计':'Arts & Design','体育与生活':'Sports & Life','跨学科与通识':'Interdisciplinary & General',
+  '本周精选':'Editor’s Picks','值得花时间的好课程':'Courses worth your time','来自可信赖的高校与公开课平台，点击即可前往学习。':'From trusted universities and open course platforms. Click to learn on the original site.',
+  '推荐':'Featured','最新':'Latest','字幕命中':'Caption matches','筛选':'Filter','还没有找到相关课程':'No courses found','换个关键词试试，或查看全部公开课。':'Try another keyword or browse all courses.','查看全部课程 →':'Browse all courses →','探索更多课程':'Explore more courses',
+  '把好奇':'Turn curiosity','变成知识':'into knowledge','真人公开课数据开放平台':'Open Course Data Platform','字幕检索':'Caption search','想找的那句话，':'Find the line you remember,','直接跳到课堂里。':'jump straight to the lesson.','字幕索引收录 B站、YouTube 公开字幕。命中时间戳与原视频时间轴对应，点击直接跳转。':'Search public captions from Bilibili and YouTube. Click a timestamp to jump to the original video.',
+  '试试「特征向量」字幕检索':'Try caption search for “eigenvector”','字幕索引':'Caption index','按视频片段建立时间戳索引':'Timestamp index by video segment','已收录':'Indexed','条字幕，点击时间戳跳转':'caption segments. Click a timestamp to jump.','不下载或代理视频':'Videos are not downloaded or proxied','点击时间戳前往原平台 ↗':'Click a timestamp to open the source ↗',
+  '合作平台':'Platforms','好内容，来自好平台。':'Great courses come from great platforms.','我们负责发现，你在原站学习。↗':'We help you find courses; learn on the source site. ↗','保持好奇，继续向前。':'Stay curious. Keep learning.','从一门好课开始，发现新的可能。':'Discover new possibilities through a great course.','去发现课程':'Explore courses','课程内容及播放由原平台提供':'Course content and playback are provided by the original platforms',
+  '登录后管理 API key、查看使用量和收藏课程。':'Manage API keys, usage, and saved courses after signing in.','昵称':'Display name','邮箱':'Email','密码（至少 8 位）':'Password (at least 8 characters)','退出登录':'Sign out','本月 API 使用量':'API usage this month','创建 API key':'Create API key','API keys':'API keys',
+  '来源平台公开课程':'Public course from source platform','字幕尚未接入':'Captions not available','字幕命中：':'Caption match:','条字幕命中':'caption matches','字幕命中见上方。':'Caption matches are shown above.','点击跳转原平台':'Click to open the original platform','没有找到相关课程':'No related courses found','暂无课程':'No courses yet','换个关键词试试。':'Try a different keyword.','先运行同步命令获取课程。':'Run the catalog sync to add courses.','字幕命中：':'Caption matches','选择上方分类即可筛选课程':'Choose a subject above to filter courses','运行同步命令后会自动更新课程列表':'The course list updates after syncing the catalog','正在查询课程索引…':'Searching the course catalog…','索引服务暂不可用':'Catalog service is unavailable','课程索引服务未连接':'Course catalog is not connected','请先运行 python3 ingest_bilibili.py 同步课程，再启动 python3 server.py。':'Sync courses, then start the server.',
+  '登录':'Sign in','收藏':'Save course','前往课程':'Open course','已接入':'Connected','待平台授权':'Awaiting platform authorization','来源平台':'Source platform','申请接入果真':'Request API access','接入公开课索引，获取 API 访问权限':'Access the open course catalog API','个人开发者':'Individual','企业 / 机构':'Company / Institution','姓名 / 机构名称 *':'Name / Organization *','联系邮箱 *':'Contact email *','平台名称（如有）':'Platform name (optional)','你的名字或机构名':'Your name or organization','你的平台或产品名称':'Your platform or product name','平台或机构名称':'Your platform or organization','简要描述你希望如何使用本 API':'Briefly describe how you plan to use this API','API 接入端点（如有）':'API endpoint (optional)','用途描述':'Intended use','选择套餐':'Choose a plan','提交申请':'Submit request','申请已提交！':'Request submitted!','我们将在 1-3 个工作日内审核并通过邮件回复。':'We will review your request and reply by email within 1–3 business days.','申请编号':'Request ID','姓名和邮箱为必填项':'Name and email are required','提交失败':'Submission failed','网络错误，请稍后重试':'Network error. Please try again.','网络错误，请稍后重试。':'Network error. Please try again.','正在思考…':'Thinking…','果真助手':'Guozhen Assistant','你好！我是果真 AI 助手，可以帮你推荐课程、解答学习问题。试试问我：「推荐入门机器学习的课程」':'Hi! I’m the Guozhen assistant. Ask me to recommend courses or help with your studies.','发送':'Send','问我任何关于公开课的问题…':'Ask me anything about open courses…','打开菜单':'Open menu','搜索课程或字幕：线性代数、机器学习、梯度下降…':'Search courses or captions: linear algebra, machine learning…','关键方程 ax=λx，x 是特征向量':'The key equation is ax=λx, where x is an eigenvector','首先要找到特征值，找到特征向量':'First find the eigenvalues and eigenvectors','真实公开课数据开放平台 · 课程内容及播放由原平台提供':'Open Course Data Platform · Course content and playback are provided by the original platforms','，':','
+};
+let language = localStorage.getItem('guozhen-language') || 'zh';
+const tx = (zh, en) => language === 'en' ? (en || EN[zh] || zh) : zh;
+const originalTexts = new WeakMap();
+const originalAttributes = new WeakMap();
+function applyLanguage() {
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (node.parentElement?.closest('#courseGrid,#subtitleHits,.msg')) continue;
+    if (!originalTexts.has(node)) originalTexts.set(node, node.nodeValue);
+    const original = originalTexts.get(node);
+    const trimmed = original.trim();
+    if (!trimmed) continue;
+    const translated = language === 'en' ? (EN[trimmed] || trimmed) : trimmed;
+    node.nodeValue = original.replace(trimmed, translated);
+  }
+  document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el => {
+    if (!originalAttributes.has(el)) originalAttributes.set(el, {});
+    const originals = originalAttributes.get(el);
+    for (const attr of ['placeholder','aria-label','title']) {
+      if (!el.hasAttribute(attr)) continue;
+      originals[attr] ??= el.getAttribute(attr);
+      const original = originals[attr];
+      el.setAttribute(attr, language === 'en' ? (EN[original] || original) : original);
+    }
+  });
+  document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
+  document.title = language === 'en' ? 'GuozhenServer Open Course Data Platform' : '果真Server 真实公开课数据开放平台';
+  document.querySelector('#langBtn').textContent = language === 'en' ? '中文' : 'EN';
+  document.querySelector('#agentGreeting').textContent = tx('你好！我是果真 AI 助手，可以帮你推荐课程、解答学习问题。试试问我：「推荐入门机器学习的课程」','Hi! I’m the Guozhen assistant. Ask me to recommend courses or help with your studies.');
+}
 
 // ── 套餐配置 ──────────────────────────────────────────────────────────────
 const PLAN_LABELS = {
@@ -22,6 +69,28 @@ const esc = s => String(s||'').replace(/[&<>"']/g,
   c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const platformFor = name => PLATFORMS.find(p=>p.name===name) || PLATFORMS[0];
+const displayPlatform = name => language === 'en' ? ({'B站公开课':'Bilibili','中国大学MOOC':'China University MOOC','学堂在线':'XuetangX','网易公开课':'NetEase Open Course','网易云课堂':'NetEase Cloud Classroom'}[name] || name) : name;
+const displayTag = tag => language === 'en' ? ({'国学':'Chinese classics','儒家经典':'Confucian classics','佛学':'Buddhist studies','佛家典籍':'Buddhist scriptures','道家思想':'Daoist philosophy','道家经典':'Daoist classics','中国哲学':'Chinese philosophy'}[tag] || tag) : tag;
+
+function courseTags(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed;
+  } catch (_) {}
+  return String(raw).split(/[，,;；]/).map(x=>x.trim()).filter(Boolean);
+}
+
+function ratingMeta(course) {
+  if (course.rating_value == null || course.rating_scale == null) return '';
+  const score = Number(course.rating_value);
+  const scale = Number(course.rating_scale);
+  if (!Number.isFinite(score) || !Number.isFinite(scale) || scale <= 0) return '';
+  const count = Number(course.rating_count || 0);
+  const details = [course.rating_source, course.rating_checked_at ? `${tx('核查于','Checked on')} ${course.rating_checked_at.slice(0, 10)}` : ''].filter(Boolean).join(' · ');
+  return `<p class="rating-meta"${details ? ` title="${esc(details)}"` : ''}>★ ${score.toFixed(1)} / ${scale}${count > 0 ? ` · ${count.toLocaleString()} ${tx('条评价','ratings')}` : ''}${course.rating_source ? ` · ${esc(course.rating_source)}` : ''}</p>`;
+}
 
 function toast(msg) {
   const t = document.querySelector('#toast');
@@ -40,19 +109,24 @@ const supportsDeeplink = p => p === 'B站公开课' || p === 'YouTube';
 // ── 封面 ──────────────────────────────────────────────────────────────────
 function coverHtml(course, cls='') {
   const p = platformFor(course.platform);
+  const fallback = `<div class="cover-fallback" style="background:${p.color}">${p.logo ? `<img class="cover-platform-logo" src="${p.logo}" alt="${esc(displayPlatform(course.platform))}" onerror="this.remove()">` : p.mark}</div>`;
   if (course.cover_url) {
     return `<img src="${esc(course.cover_url)}" alt="${esc(course.title)}"
               onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"
               class="${cls}" loading="lazy">
-            <div class="cover-fallback" style="display:none;background:${p.color}">${p.mark}</div>`;
+            <div class="cover-fallback" style="display:none;background:${p.color}">${p.logo ? `<img class="cover-platform-logo" src="${p.logo}" alt="${esc(displayPlatform(course.platform))}" onerror="this.remove()">` : p.mark}</div>`;
   }
-  return `<div class="cover-fallback" style="background:${p.color}">${p.mark}</div>`;
+  return fallback;
 }
 
 // ── 状态 ──────────────────────────────────────────────────────────────────
 let query = '', category = '全部', sort = '推荐';
-let saved = new Set(), courses = [], sources = [];
+let saved = new Set();
+try { saved = new Set(JSON.parse(localStorage.getItem('guozhen-saved-courses') || '[]')); } catch (_) {}
+let courses = [], sources = [], subtitleHits = [];
 let applyType = 'personal', selectedPlan = 'personal_free';
+let authMode = 'login', currentUser = null;
+localStorage.removeItem('guozhen-session');
 
 // ── DOM refs ──────────────────────────────────────────────────────────────
 const grid        = document.querySelector('#courseGrid');
@@ -70,9 +144,9 @@ function renderSubtitleHits(hits) {
   subHitsEl.innerHTML = `
     <div class="section-heading" style="margin-bottom:14px">
       <div>
-        <div class="section-kicker">SUBTITLE SEARCH <span>·</span> 字幕命中</div>
-        <h2 style="font-size:1.25rem;margin:4px 0">在视频字幕里找到 ${hits.length} 处匹配</h2>
-        <p style="color:var(--text-2);font-size:.88rem;margin:0">点击时间戳直接跳到视频对应进度</p>
+        <div class="section-kicker">SUBTITLE SEARCH <span>·</span> ${tx('字幕命中','Caption matches')}</div>
+        <h2 style="font-size:1.25rem;margin:4px 0">${language === 'en' ? `Found ${hits.length} matches in video captions` : `在视频字幕里找到 ${hits.length} 处匹配`}</h2>
+        <p style="color:var(--text-2);font-size:.88rem;margin:0">${tx('点击时间戳直接跳到视频对应进度','Click a timestamp to jump to that point in the video.')}</p>
       </div>
     </div>
     <div style="display:flex;flex-direction:column;gap:8px">
@@ -84,17 +158,17 @@ function renderSubtitleHits(hits) {
         return `<div class="sub-hit">
           ${h.cover_url ? `<img src="${esc(h.cover_url)}" class="sub-cover" loading="lazy" onerror="this.style.display='none'">` : ''}
           <a class="sub-ts" href="${esc(link)}" target="_blank" rel="noopener"
-             onclick="toast('${can ? '▶ 跳转到 '+h.time : '请手动定位到 '+h.time}')">
+             onclick="toast('${can ? (language === 'en' ? '▶ Jump to ' : '▶ 跳转到 ')+h.time : (language === 'en' ? 'Go to ' : '请手动定位到 ')+h.time}')">
             ▶ ${esc(h.time)}
           </a>
           <div class="sub-body">
             <p class="sub-text">${esc(h.text)}</p>
             <p class="sub-meta">
-              <span class="sub-ptag" style="background:${p.color}22;color:${p.color}">${esc(h.platform)}</span>
+              <span class="sub-ptag" style="background:${p.color}22;color:${p.color}">${esc(displayPlatform(h.platform))}</span>
               ${esc(h.course_title)}
             </p>
           </div>
-          <a class="sub-jump" href="${esc(h.course_url)}" target="_blank" rel="noopener" title="前往课程">↗</a>
+          <a class="sub-jump" href="${esc(h.course_url)}" target="_blank" rel="noopener" title="${tx('前往课程','Open course')}">↗</a>
         </div>`;
       }).join('')}
     </div>`;
@@ -102,26 +176,27 @@ function renderSubtitleHits(hits) {
 
 // ── 主搜索 ────────────────────────────────────────────────────────────────
 async function load() {
-  grid.innerHTML = '<div class="loading-state">正在查询课程索引…</div>';
+  grid.innerHTML = `<div class="loading-state">${tx('正在查询课程索引…','Searching the course catalog…')}</div>`;
   subHitsEl.hidden = true;
 
   try {
     const params = new URLSearchParams({q: query, category: category === '全部' ? '' : category});
     const [courseData, subData] = await Promise.all([
-      fetch(`/api/search?${params}`).then(r => { if (!r.ok) throw Error('索引服务暂不可用'); return r.json(); }),
+      fetch(`/api/search?${params}`).then(r => { if (!r.ok) throw Error(tx('索引服务暂不可用','Catalog service is unavailable')); return r.json(); }),
       query
         ? fetch(`/api/search_subtitles?${new URLSearchParams({q: query, limit: 30})}`).then(r=>r.json()).catch(()=>({results:[]}))
         : Promise.resolve({results:[]}),
     ]);
     courses = courseData.results || [];
-    renderSubtitleHits(subData.results || []);
+    subtitleHits = subData.results || [];
+    renderSubtitleHits(subtitleHits);
     render();
   } catch(e) {
     courses = [];
     grid.hidden = true;
     emptyEl.hidden = false;
-    emptyEl.querySelector('h3').textContent = '课程索引服务未连接';
-    emptyEl.querySelector('p').textContent = '请先运行 python3 ingest_bilibili.py 同步课程，再启动 python3 server.py。';
+    emptyEl.querySelector('h3').textContent = tx('课程索引服务未连接','Course catalog is not connected');
+    emptyEl.querySelector('p').textContent = tx('请先运行 python3 ingest_bilibili.py 同步课程，再启动 python3 server.py。','Sync courses, then start the server.');
     toast(e.message);
   }
 }
@@ -132,15 +207,15 @@ function render() {
   if (sort === '字幕命中') found.sort((a,b) => (b.hits||[]).length - (a.hits||[]).length);
 
   if (query) {
-    titleEl.textContent = `"${query}" 相关课程`;
-    descEl.textContent  = '搜索课程标题；字幕命中见上方。';
-    kickerEl.innerHTML  = 'SEARCH RESULTS <span>·</span> 搜索结果';
+    titleEl.textContent = language === 'en' ? `Courses related to “${query}”` : `"${query}" 相关课程`;
+    descEl.textContent  = tx('搜索课程标题；字幕命中见上方。','Search course titles; caption matches are shown above.');
+    kickerEl.innerHTML  = `SEARCH RESULTS <span>·</span> ${tx('搜索结果','Search results')}`;
     summaryEl.hidden    = false;
-    summaryEl.innerHTML = `找到 <strong>${found.length}</strong> 门相关课程 · 字幕命中见上方 · 点击跳转原平台`;
+    summaryEl.innerHTML = language === 'en' ? `<strong>${found.length}</strong> courses found · caption matches above · open on the source platform` : `找到 <strong>${found.length}</strong> 门相关课程 · 字幕命中见上方 · 点击跳转原平台`;
   } else {
-    titleEl.textContent = category === '全部' ? '值得花时间的好课程' : `${esc(category)} · 课程索引`;
-    descEl.textContent  = '来自可信赖的高校与公开课平台，点击即可前往学习。';
-    kickerEl.innerHTML  = 'OPEN CATALOG <span>·</span> 实时索引';
+    titleEl.textContent = category === '全部' ? tx('值得花时间的好课程','Courses worth your time') : `${esc(language === 'en' ? (EN[category] || category) : category)} · ${tx('课程索引','Course catalog')}`;
+    descEl.textContent  = tx('来自可信赖的高校与公开课平台，点击即可前往学习。','From trusted universities and open course platforms. Click to learn on the original site.');
+    kickerEl.innerHTML  = `OPEN CATALOG <span>·</span> ${tx('实时索引','Live index')}`;
     summaryEl.hidden    = true;
   }
 
@@ -149,7 +224,7 @@ function render() {
     const hit  = (c.hits||[])[0];
     const secs = hit ? hit[0].split(':').reduce((n,x)=>n*60+Number(x),0) : 0;
     return `<article class="course-card">
-      <a href="${esc(c.url)}" target="_blank" rel="noopener" aria-label="前往${esc(c.platform)}：${esc(c.title)}">
+      <a href="${esc(c.url)}" target="_blank" rel="noopener" aria-label="${language === 'en' ? 'Open ' : '前往'}${esc(displayPlatform(c.platform))}: ${esc(c.title)}">
         <div class="course-cover">
           ${coverHtml(c)}
           <span class="cover-play">▶</span>
@@ -157,19 +232,23 @@ function render() {
       </a>
       <div class="course-body">
         <div class="course-tags">
-          <span class="platform-tag" style="background:${p.color}22;color:${p.color}">${esc(c.platform)}</span>
-          <span class="subject-tag">${esc(c.category||'公开课')}</span>
+          <span class="platform-tag" style="background:${p.color}22;color:${p.color}">${esc(displayPlatform(c.platform))}</span>
+          <span class="subject-tag">${esc(language === 'en' ? (EN[c.category] || c.category || EN['跨学科与通识']) : (c.category||'跨学科与通识'))}</span>
+          ${c.subcategory && c.subcategory !== '其他/待分类' ? `<span class="subject-tag">${esc(language === 'en' ? (EN[c.subcategory] || c.subcategory) : c.subcategory)}</span>` : ''}
+          ${c.course_type && c.course_type !== '课程' ? `<span class="subject-tag">${esc(language === 'en' ? ({'讲座':'Lecture','系列讲座':'Lecture series'}[c.course_type] || c.course_type) : c.course_type)}</span>` : ''}
+          ${courseTags(c.tags).map(tag=>`<span class="subject-tag">${esc(displayTag(tag))}</span>`).join('')}
         </div>
         <h3>${esc(c.title)}</h3>
-        <p class="teacher">${esc([c.teacher,c.institution].filter(Boolean).join(' · ')||'来源平台公开课程')}</p>
-        ${hit ? `<p class="teacher subtitle-excerpt">字幕命中：${esc(hit[1])}</p>` : ''}
+        <p class="teacher">${esc([c.teacher,c.institution].filter(Boolean).join(' · ')||tx('来源平台公开课程','Public course from source platform'))}</p>
+        ${ratingMeta(c)}
+        ${hit ? `<p class="teacher subtitle-excerpt">${tx('字幕命中：','Caption match: ')}${esc(hit[1])}</p>` : ''}
         <div class="card-bottom">
-          <span class="subtitle-count"><span>▤</span>${(c.hits||[]).length ? `${c.hits.length} 条字幕命中` : '字幕尚未接入'}</span>
+          <span class="subtitle-count"><span>▤</span>${(c.hits||[]).length ? (language === 'en' ? `${c.hits.length} caption matches` : `${c.hits.length} 条字幕命中`) : tx('字幕尚未接入','Captions not available')}</span>
           <div class="card-actions">
             ${hit ? `<button class="timestamp-button"
               data-url="${esc(c.url)}" data-platform="${esc(c.platform)}"
               data-time="${esc(hit[0])}" data-seconds="${secs}">▶ ${esc(hit[0])}</button>` : ''}
-            <button class="save-button" data-save="${esc(c.title)}" aria-label="收藏">
+            <button class="save-button" data-save="${esc(c.title)}" aria-label="${tx('收藏','Save course')}">
               ${saved.has(c.title) ? '♥' : '♡'}
             </button>
           </div>
@@ -181,20 +260,21 @@ function render() {
   grid.hidden  = found.length === 0;
   emptyEl.hidden = found.length > 0;
   if (found.length === 0) {
-    emptyEl.querySelector('h3').textContent = query ? '没有找到相关课程' : '暂无课程';
-    emptyEl.querySelector('p').textContent  = query ? '换个关键词试试。' : '先运行同步命令获取课程。';
+    emptyEl.querySelector('h3').textContent = query ? tx('没有找到相关课程','No related courses found') : tx('暂无课程','No courses yet');
+    emptyEl.querySelector('p').textContent  = query ? tx('换个关键词试试。','Try a different keyword.') : tx('先运行同步命令获取课程。','Run the catalog sync to add courses.');
   }
   document.querySelector('#loadMore').parentElement.hidden = !!query || category !== '全部';
 
   grid.querySelectorAll('.timestamp-button').forEach(b => b.addEventListener('click', () => {
     const {time, seconds, platform, url} = b.dataset;
     const link = buildTimestampUrl(url, platform, Number(seconds));
-    toast(supportsDeeplink(platform) ? `▶ 跳转到 ${time}` : `请手动定位到 ${time}`);
+    toast(supportsDeeplink(platform) ? (language === 'en' ? `▶ Jump to ${time}` : `▶ 跳转到 ${time}`) : (language === 'en' ? `Go to ${time} manually` : `请手动定位到 ${time}`));
     window.open(link, '_blank', 'noopener');
   }));
   grid.querySelectorAll('.save-button').forEach(b => b.addEventListener('click', () => {
     const n = b.dataset.save;
     saved.has(n) ? saved.delete(n) : saved.add(n);
+    localStorage.setItem('guozhen-saved-courses', JSON.stringify([...saved]));
     render();
   }));
 }
@@ -205,10 +285,10 @@ function renderSources() {
     const src  = sources.find(s => s.label === p.name);
     const live = src?.status === 'live';
     return `<a class="platform-card" href="${p.url}" target="_blank" rel="noopener">
-      <span class="platform-logo" style="background:${p.color}">${p.mark}</span>
+      ${p.logo ? `<img class="platform-logo-image" src="${p.logo}" alt="${esc(displayPlatform(p.name))} logo" loading="lazy">` : `<span class="platform-logo" style="background:${p.color}">${p.mark}</span>`}
       <span>
-        <strong>${p.short}</strong>
-        <small>${live ? '已接入' : src?.status === 'authorization_required' ? '待平台授权' : p.desc}</small>
+        <strong>${language === 'en' ? ({'B站公开课':'Bilibili','中国大学MOOC':'China University MOOC','学堂在线':'XuetangX'}[p.name] || p.name) : p.name}</strong>
+        <small>${live ? tx('已接入','Connected') : src?.status === 'authorization_required' ? tx('待平台授权','Awaiting platform authorization') : (language === 'en' ? ({'B站公开课与大学课程':'Bilibili courses and university lectures','全球公开课与名校讲座':'Open courses and university lectures worldwide','高校精品在线课程':'University online courses','清华发起的慕课平台':'MOOC platform founded by Tsinghua'}[p.desc] || p.desc) : p.desc)}</small>
       </span>
       <span class="platform-arrow">↗</span>
     </a>`;
@@ -232,9 +312,9 @@ function renderPlans(type) {
   else selectedPlan = 'enterprise_free';
   container.innerHTML = plans.map(([key, v]) => `
     <div class="plan-card ${key === selectedPlan ? 'active' : ''}" data-plan="${key}" onclick="selectPlan('${key}')">
-      <h4>${v.label}</h4>
-      <div class="plan-quota">${v.quota}</div>
-      <div class="plan-price">${v.price}</div>
+      <h4>${language === 'en' ? ({'个人免费版':'Individual Free','企业免费版':'Business Free','企业专业版':'Business Pro','企业旗舰版':'Business Enterprise'}[v.label] || v.label) : v.label}</h4>
+      <div class="plan-quota">${language === 'en' ? v.quota.replace(' 次/月',' calls/month').replace('无限制','Unlimited') : v.quota}</div>
+      <div class="plan-price">${language === 'en' && v.price === '免费' ? 'Free' : v.price}</div>
     </div>`).join('');
 }
 window.selectPlan = key => {
@@ -276,8 +356,9 @@ document.querySelector('#applySubmit').addEventListener('click', async () => {
     const data = await res.json();
     if (!res.ok) { toast(data.error || '提交失败'); return; }
     document.querySelector('#applyForm').style.display = 'none';
-    document.querySelector('#applySuccessMsg').textContent =
-      `申请编号 #${data.app_id}，套餐：${data.plan?.label || ''}，我们将在 1-3 个工作日内通过邮件回复。`;
+    document.querySelector('#applySuccessMsg').textContent = language === 'en'
+      ? `Request #${data.app_id}, plan: ${data.plan?.label || ''}. We will reply by email within 1–3 business days.`
+      : `申请编号 #${data.app_id}，套餐：${data.plan?.label || ''}，我们将在 1-3 个工作日内通过邮件回复。`;
     document.querySelector('#applySuccess').classList.remove('hidden');
   } catch(e) {
     toast('网络错误，请稍后重试');
@@ -314,7 +395,7 @@ async function sendAgentMessage() {
   if (!msg) return;
   agentInput.value = '';
   addMsg(msg, 'user');
-  const typing = addMsg('正在思考…', 'bot typing');
+  const typing = addMsg(tx('正在思考…','Thinking…'), 'bot typing');
   try {
     const res = await fetch('/api/agent', {
       method: 'POST',
@@ -323,7 +404,7 @@ async function sendAgentMessage() {
     });
     const data = await res.json();
     typing.remove();
-    if (data.error) { addMsg('抱歉，' + data.error); return; }
+    if (data.error) { addMsg(tx('抱歉，','Sorry, ') + data.error); return; }
     addMsg(data.reply);
     // 如果有关联课程，展示小卡片
     if (data.courses && data.courses.length > 0) {
@@ -345,7 +426,7 @@ async function sendAgentMessage() {
     }
   } catch(e) {
     typing.remove();
-    addMsg('网络错误，请稍后重试。');
+    addMsg(tx('网络错误，请稍后重试。','Network error. Please try again.'));
   }
 }
 
@@ -379,8 +460,8 @@ document.querySelector('#clearSearch').addEventListener('click', () => {
   document.querySelectorAll('.category').forEach(x => x.classList.toggle('active', x.dataset.category === '全部'));
   load();
 });
-document.querySelector('#filterBtn').addEventListener('click', () => toast('选择上方分类即可筛选课程'));
-document.querySelector('#loadMore').addEventListener('click', () => toast('运行同步命令后会自动更新课程列表'));
+document.querySelector('#filterBtn').addEventListener('click', () => toast(tx('选择上方分类即可筛选课程','Choose a subject above to filter courses')));
+document.querySelector('#loadMore').addEventListener('click', () => toast(tx('运行同步命令后会自动更新课程列表','The course list updates after syncing the catalog')));
 document.querySelector('#demoSearch').addEventListener('click', () => {
   document.querySelector('#searchInput').value = '特征向量';
   query = '特征向量'; load();
@@ -388,11 +469,120 @@ document.querySelector('#demoSearch').addEventListener('click', () => {
 });
 
 const loginModal = document.querySelector('#loginModal');
-document.querySelector('#loginBtn').addEventListener('click', () => loginModal.hidden = false);
+const authPanel = document.querySelector('#authPanel');
+const accountDashboard = document.querySelector('#accountDashboard');
+const authName = document.querySelector('#authName');
+const authEmail = document.querySelector('#authEmail');
+const authPassword = document.querySelector('#authPassword');
+
+function authHeaders(json=true) {
+  const headers = {};
+  if (json) headers['Content-Type'] = 'application/json';
+  return headers;
+}
+
+function setAuthMode(mode) {
+  authMode = mode;
+  document.querySelector('#loginTab').classList.toggle('active', mode === 'login');
+  document.querySelector('#registerTab').classList.toggle('active', mode === 'register');
+  authName.hidden = mode !== 'register';
+  authPassword.autocomplete = mode === 'register' ? 'new-password' : 'current-password';
+  document.querySelector('#authTitle').textContent = mode === 'register' ? tx('注册果真Server','Create a GuozhenServer account') : tx('登录果真Server','Sign in to GuozhenServer');
+  document.querySelector('#authSubmit').textContent = mode === 'register' ? tx('注册','Register') : tx('登录','Sign in');
+}
+
+async function refreshAccount() {
+  const res = await fetch('/api/account', {headers: authHeaders(false)});
+  if (!res.ok) {
+    currentUser = null;
+    updateLoginButton();
+    return false;
+  }
+  const data = await res.json();
+  currentUser = data.user;
+  document.querySelector('#accountName').textContent = data.user.display_name;
+  document.querySelector('#accountEmail').textContent = data.user.email;
+  document.querySelector('#usageValue').textContent = `${Number(data.usage.used_this_month).toLocaleString()} / ${Number(data.usage.quota_monthly).toLocaleString()}`;
+  document.querySelector('#usageReset').textContent = data.usage.reset_at ? `${tx('额度重置时间：','Resets on ')}${data.usage.reset_at.slice(0,10)}` : '';
+  document.querySelector('#apiKeyList').innerHTML = data.keys.length ? data.keys.map(key => `
+    <div class="key-row"><div><strong>${esc(key.name)}</strong><small>${esc(key.prefix)}•••• · ${Number(key.used_this_month).toLocaleString()} / ${Number(key.quota_monthly).toLocaleString()} ${tx('次/月','calls/month')}</small></div>
+    <div class="key-actions"><button data-revoke-key="${esc(key.id)}">${tx('撤销','Revoke')}</button></div></div>`).join('') : `<p>${tx('还没有 API key。','No API keys yet.')}</p>`;
+  document.querySelectorAll('[data-revoke-key]').forEach(button => button.addEventListener('click', async () => {
+    if (!window.confirm(tx('撤销后该 key 将立即失效，确定继续？','This key will stop working immediately. Continue?'))) return;
+    const response = await fetch(`/api/account/keys/${encodeURIComponent(button.dataset.revokeKey)}/revoke`, {method:'POST',headers:authHeaders()});
+    if (!response.ok) { toast(tx('撤销失败','Could not revoke key')); return; }
+    await refreshAccount();
+  }));
+  updateLoginButton();
+  return true;
+}
+
+function updateLoginButton() {
+  document.querySelector('#loginBtn').textContent = currentUser ? currentUser.display_name : tx('登录 / 注册','Sign in / Register');
+}
+
+async function openAccount() {
+  loginModal.hidden = false;
+  document.querySelector('#keyReveal').hidden = true;
+  const loggedIn = await refreshAccount().catch(() => false);
+  authPanel.hidden = loggedIn;
+  accountDashboard.hidden = !loggedIn;
+  if (!loggedIn) setAuthMode('login');
+}
+
+document.querySelector('#loginBtn').addEventListener('click', openAccount);
 document.querySelector('#closeModal').addEventListener('click', () => loginModal.hidden = true);
 loginModal.addEventListener('click', e => { if (e.target === loginModal) loginModal.hidden = true; });
-document.querySelector('#modalSubmit').addEventListener('click', () => toast('演示版本暂未开放账号服务'));
-document.querySelector('#menuBtn').addEventListener('click', () => toast('发现课程 · 字幕搜索 · 课程平台'));
+document.querySelectorAll('[data-auth-mode]').forEach(button => button.addEventListener('click', () => setAuthMode(button.dataset.authMode)));
+document.querySelector('#authSubmit').addEventListener('click', async () => {
+  const email = authEmail.value.trim();
+  const password = authPassword.value;
+  const name = authName.value.trim();
+  if (!email || !password || (authMode === 'register' && !name)) { toast(tx('请填写完整信息','Please complete all fields')); return; }
+  try {
+    const res = await fetch(`/api/auth/${authMode}`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,name})});
+    const data = await res.json();
+    if (!res.ok) { toast(language === 'en' ? ({'请输入有效邮箱地址':'Enter a valid email address','密码长度需为 8 至 256 个字符':'Password must be 8–256 characters','该邮箱已注册，请直接登录':'This email is already registered. Please sign in.','邮箱或密码错误':'Incorrect email or password'}[data.error] || data.error) : data.error); return; }
+    authPassword.value = '';
+    await refreshAccount();
+    authPanel.hidden = true;
+    accountDashboard.hidden = false;
+  } catch (_) { toast(tx('网络错误，请稍后重试','Network error. Please try again.')); }
+});
+[authEmail, authPassword, authName].forEach(input => input.addEventListener('keydown', event => {
+  if (event.key === 'Enter') { event.preventDefault(); document.querySelector('#authSubmit').click(); }
+}));
+document.querySelector('#createKeyBtn').addEventListener('click', async () => {
+  const name = window.prompt(tx('给 API key 起个名称','Name this API key'), 'default');
+  if (name === null) return;
+  try {
+    const res = await fetch('/api/account/keys', {method:'POST',headers:authHeaders(),body:JSON.stringify({name})});
+    const data = await res.json();
+    if (!res.ok) { toast(data.error); return; }
+    const reveal = document.querySelector('#keyReveal');
+    reveal.textContent = `${data.message} ${data.key}`;
+    reveal.hidden = false;
+    await refreshAccount();
+  } catch (_) { toast(tx('网络错误，请稍后重试','Network error. Please try again.')); }
+});
+document.querySelector('#logoutBtn').addEventListener('click', async () => {
+  try { await fetch('/api/auth/logout', {method:'POST',headers:authHeaders()}); } catch (_) {}
+  currentUser = null;
+  accountDashboard.hidden = true; authPanel.hidden = false; setAuthMode('login'); updateLoginButton();
+  loginModal.hidden = true;
+});
+document.querySelector('#langBtn').addEventListener('click', () => {
+  language = language === 'zh' ? 'en' : 'zh';
+  localStorage.setItem('guozhen-language', language);
+  applyLanguage();
+  setAuthMode(authMode);
+  updateLoginButton();
+  renderSubtitleHits(subtitleHits);
+  if (!document.querySelector('#applyModal').classList.contains('hidden')) renderPlans(applyType);
+  if (currentUser) refreshAccount();
+  render(); renderSources();
+});
+document.querySelector('#menuBtn').addEventListener('click', () => toast(tx('发现课程 · 字幕搜索 · 课程平台','Discover courses · Caption search · Platforms')));
 
 document.addEventListener('keydown', e => {
   if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.querySelector('#searchInput').focus(); }
@@ -404,3 +594,7 @@ document.addEventListener('keydown', e => {
 
 load();
 loadSources();
+applyLanguage();
+setAuthMode(authMode);
+updateLoginButton();
+refreshAccount().catch(() => {});

@@ -27,7 +27,8 @@ from datetime import datetime, timezone
 
 import requests
 
-from server import connect
+from server import connect, course_type_for
+from taxonomy import classify_course, classics_tags
 
 # 自动加载 .env 文件
 def _load_env():
@@ -189,14 +190,19 @@ def store_video(db, bvid, title, owner, category, cover_url=""):
     cid = make_course_id(bvid)
     url = f"https://www.bilibili.com/video/{bvid}"
     now = datetime.now(timezone.utc).isoformat()
+    subject, subcategory = classify_course(title)
     db.execute("""
-        INSERT INTO courses(id,platform,title,teacher,institution,category,url,source_url,summary,cover_url,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?)
+        INSERT INTO courses(id,platform,title,teacher,institution,category,subcategory,tags,course_type,access_type,
+                            url,source_url,summary,cover_url,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET
             title=excluded.title, teacher=excluded.teacher,
-            category=excluded.category, cover_url=excluded.cover_url,
+            category=excluded.category, subcategory=excluded.subcategory,
+            course_type=excluded.course_type, access_type=excluded.access_type,
+            cover_url=excluded.cover_url,
             updated_at=excluded.updated_at
-    """, (cid, "B站公开课", title, owner, "", category or "公开课", url, url, "", cover_url, now))
+    """, (cid, "B站公开课", title, owner, "", subject, subcategory, json.dumps(classics_tags(title), ensure_ascii=False), course_type_for(title),
+          "free", url, url, "", cover_url, now))
     return cid
 
 
@@ -244,7 +250,10 @@ def export_bvids(s, bvids, output, verbose=True):
                     continue
                 title, owner, category, cover_url, pages = info
                 url = f"https://www.bilibili.com/video/{bvid}"
-                course = {"platform": "B站公开课", "title": title, "url": url}
+                subject, subcategory = classify_course(title)
+                course = {"platform": "B站公开课", "title": title, "url": url,
+                          "category": subject, "subcategory": subcategory,
+                          "course_type": course_type_for(title), "access_type": "free"}
                 if verbose:
                     print(f"  ✓ {bvid}  {title[:45]}  ({len(pages)}P)")
                 for page_cid, part_title in pages:

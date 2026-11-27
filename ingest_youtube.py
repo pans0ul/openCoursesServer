@@ -18,7 +18,8 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-from server import connect
+from server import connect, course_type_for
+from taxonomy import classify_course, classics_tags
 
 # 自动加载 .env 文件
 def _load_env():
@@ -174,11 +175,16 @@ def store_video(db, video_id, title, channel, category):
     cid = course_id(video_id)
     url = f"https://www.youtube.com/watch?v={video_id}"
     now = datetime.now(timezone.utc).isoformat()
-    db.execute("""INSERT INTO courses(id,platform,title,teacher,institution,category,url,source_url,summary,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?)
+    subject, subcategory = classify_course(title)
+    db.execute("""INSERT INTO courses(
+        id,platform,title,teacher,institution,category,subcategory,tags,course_type,access_type,
+        url,source_url,summary,updated_at
+    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET title=excluded.title,teacher=excluded.teacher,
-        category=excluded.category,updated_at=excluded.updated_at""",
-        (cid, "YouTube", title, channel, "", category, url, url, "", now))
+        category=excluded.category,subcategory=excluded.subcategory,
+        course_type=excluded.course_type,access_type=excluded.access_type,updated_at=excluded.updated_at""",
+        (cid, "YouTube", title, channel, "", subject, subcategory, json.dumps(classics_tags(title), ensure_ascii=False), course_type_for(title),
+         "free", url, url, "", now))
     return cid
 
 

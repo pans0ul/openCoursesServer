@@ -4,16 +4,22 @@ openCoursesServer — 公开课索引服务
 REST API + MCP (Model Context Protocol) + A2A (Google Agent-to-Agent) + LLM Agent 问答
 """
 import json
+import hashlib
+import hmac
 import os
+import re
+import secrets
 import sqlite3
 import sys
 import traceback
 import urllib.request
 import urllib.parse
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.cookies import SimpleCookie
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+from taxonomy import TAXONOMY, classify_course
 
 ROOT = Path(__file__).resolve().parent
 
@@ -71,6 +77,15 @@ def connect():
             teacher TEXT DEFAULT '',
             institution TEXT DEFAULT '',
             category TEXT DEFAULT '',
+            subcategory TEXT DEFAULT '',
+            tags TEXT DEFAULT '',
+            course_type TEXT DEFAULT '',
+            access_type TEXT DEFAULT 'unknown',
+            rating_value REAL,
+            rating_scale REAL,
+            rating_count INTEGER,
+            rating_source TEXT DEFAULT '',
+            rating_checked_at TEXT DEFAULT '',
             url TEXT NOT NULL,
             source_url TEXT DEFAULT '',
             summary TEXT DEFAULT '',
@@ -123,6 +138,34 @@ def connect():
             created_at TEXT NOT NULL,
             FOREIGN KEY(app_id) REFERENCES access_applications(id)
         );
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL UNIQUE,
+            display_name TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS user_sessions (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            expires_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS user_api_keys (
+            id TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            secret_hash TEXT NOT NULL UNIQUE,
+            secret_prefix TEXT NOT NULL,
+            quota_monthly INTEGER NOT NULL,
+            used_this_month INTEGER NOT NULL DEFAULT 0,
+            reset_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            revoked_at TEXT DEFAULT '',
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS user_api_keys_owner ON user_api_keys(user_id,revoked_at);
         INSERT OR IGNORE INTO sources(id,label,status,detail) VALUES
             ('bilibili','B站公开课','authorization_required','需设置 BILIBILI_SESSDATA'),
             ('youtube','YouTube','authorization_required','需设置 YOUTUBE_API_KEY'),
@@ -130,11 +173,129 @@ def connect():
             ('icourse163','中国大学MOOC','authorization_required','需平台凭据'),
             ('xuetangx','学堂在线','authorization_required','需平台授权');
     """)
-    # 迁移：旧表没有 cover_url 列时自动添加
+    # 迁移：为现有课程补充分类、收费状态和评价字段；不覆盖已有值。
     cols = [r[1] for r in db.execute("PRAGMA table_info(courses)")]
-    if "cover_url" not in cols:
-        db.execute("ALTER TABLE courses ADD COLUMN cover_url TEXT DEFAULT ''")
+    migrations = {
+        "cover_url": "TEXT DEFAULT ''",
+        "subcategory": "TEXT DEFAULT ''",
+        "tags": "TEXT DEFAULT ''",
+        "course_type": "TEXT DEFAULT ''",
+        "access_type": "TEXT DEFAULT 'unknown'",
+        "rating_value": "REAL",
+        "rating_scale": "REAL",
+        "rating_count": "INTEGER",
+        "rating_source": "TEXT DEFAULT ''",
+        "rating_checked_at": "TEXT DEFAULT ''",
+    }
+    for name, definition in migrations.items():
+        if name not in cols:
+            db.execute(f"ALTER TABLE courses ADD COLUMN {name} {definition}")
+    for row in db.execute("SELECT id,title,course_type FROM courses WHERE subcategory='' OR course_type=''").fetchall():
+        category, subcategory = classify_course(row["title"])
+        course_type = row["course_type"] or course_type_for(row["title"])
+        db.execute("UPDATE courses SET category=?,subcategory=?,course_type=? WHERE id=?",
+                   (category, subcategory, course_type, row["id"]))
+    db.execute("UPDATE courses SET access_type='free' WHERE access_type='unknown' AND platform IN ('B站公开课','YouTube','网易公开课')")
+    db.execute("DELETE FROM sources WHERE id='icourses'")
     return db
+
+
+def _utcnow():
+    return datetime.now(timezone.utc)
+
+
+def _token_hash(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def _password_hash(password, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 310_000)
+    return f"{salt.hex()}${digest.hex()}"
+
+
+def _password_matches(password, encoded):
+    try:
+        salt_hex, expected = encoded.split("$", 1)
+        actual = _password_hash(password, bytes.fromhex(salt_hex)).split("$", 1)[1]
+        return hmac.compare_digest(actual, expected)
+    except (ValueError, TypeError):
+        return False
+
+
+def _new_session(db, user_id):
+    token = secrets.token_urlsafe(32)
+    now = _utcnow()
+    db.execute("INSERT INTO user_sessions(token_hash,user_id,expires_at,created_at) VALUES(?,?,?,?)",
+               (_token_hash(token), user_id, (now.replace(microsecond=0) + timedelta(days=30)).isoformat(), now.isoformat()))
+    return token
+
+
+def _session_user(db, token):
+    if not token:
+        return None
+    return db.execute("""SELECT u.id,u.email,u.display_name FROM user_sessions s
+        JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?""",
+        (_token_hash(token), _utcnow().isoformat())).fetchone()
+
+
+def _reset_expired_key_usage(db, user_id):
+    now = _utcnow()
+    rows = db.execute("SELECT id,reset_at FROM user_api_keys WHERE user_id=?", (user_id,)).fetchall()
+    for row in rows:
+        if now >= datetime.fromisoformat(row["reset_at"]):
+            next_reset = datetime(now.year + (now.month == 12), 1 if now.month == 12 else now.month + 1, 1, tzinfo=timezone.utc)
+            db.execute("UPDATE user_api_keys SET used_this_month=0,reset_at=? WHERE id=?", (next_reset.isoformat(), row["id"]))
+
+
+def _api_key_data(db, token, count=False):
+    if not token or not token.startswith("gzs_"):
+        return None
+    digest = _token_hash(token)
+    row = db.execute("SELECT * FROM user_api_keys WHERE secret_hash=? AND revoked_at=''", (digest,)).fetchone()
+    if not row:
+        return None
+    now = _utcnow()
+    reset_at = datetime.fromisoformat(row["reset_at"])
+    if now >= reset_at:
+        next_reset = datetime(now.year + (now.month == 12), 1 if now.month == 12 else now.month + 1, 1, tzinfo=timezone.utc)
+        db.execute("UPDATE user_api_keys SET used_this_month=0,reset_at=? WHERE id=?", (next_reset.isoformat(), row["id"]))
+        row = db.execute("SELECT * FROM user_api_keys WHERE id=?", (row["id"],)).fetchone()
+    if count and row["used_this_month"] < row["quota_monthly"]:
+        db.execute("UPDATE user_api_keys SET used_this_month=used_this_month+1 WHERE id=?", (row["id"],))
+    return row
+
+
+def _bearer_token(handler):
+    value = handler.headers.get("Authorization", "")
+    return value[7:].strip() if value.lower().startswith("bearer ") else ""
+
+
+def _session_token(handler):
+    bearer = _bearer_token(handler)
+    if bearer:
+        return bearer
+    cookie = SimpleCookie()
+    try:
+        cookie.load(handler.headers.get("Cookie", ""))
+        return cookie.get("guozhen_session").value if cookie.get("guozhen_session") else ""
+    except Exception:
+        return ""
+
+
+def _public_key(row):
+    return {"id": row["id"], "name": row["name"], "prefix": row["secret_prefix"],
+            "quota_monthly": row["quota_monthly"], "used_this_month": row["used_this_month"],
+            "reset_at": row["reset_at"], "created_at": row["created_at"]}
+
+
+def course_type_for(title):
+    text = (title or "").lower()
+    if "讲座合集" in text or "系列讲座" in text:
+        return "系列讲座"
+    if "讲座" in text or "演讲" in text:
+        return "讲座"
+    return "课程"
 
 
 def timestamp(ms):
@@ -148,11 +309,11 @@ def search(db, query="", category="", platform="", limit=200):
     values = []
     if query:
         sql += (" LEFT JOIN subtitles s ON s.course_id=c.id"
-                " WHERE (c.title LIKE ? OR c.teacher LIKE ? OR c.institution LIKE ?"
-                " OR c.category LIKE ? OR c.summary LIKE ? OR s.text LIKE ?)")
-        values.extend([f"%{query}%"] * 6)
+                " WHERE c.access_type='free' AND (c.title LIKE ? OR c.teacher LIKE ? OR c.institution LIKE ?"
+                " OR c.category LIKE ? OR c.subcategory LIKE ? OR c.tags LIKE ? OR c.summary LIKE ? OR s.text LIKE ?)")
+        values.extend([f"%{query}%"] * 8)
     else:
-        sql += " WHERE 1=1"
+        sql += " WHERE c.access_type='free'"
     if category and category != "全部":
         sql += " AND c.category LIKE ?"
         values.append(f"%{category}%")
@@ -187,7 +348,7 @@ def search_subtitles(db, query, limit=100):
                           c.cover_url, f.video_id, f.text, f.start_ms, f.end_ms
                    FROM subtitle_search f
                    JOIN courses c ON c.id=f.course_id
-                   WHERE subtitle_search MATCH ? ORDER BY c.title LIMIT ?""",
+                   WHERE c.access_type='free' AND subtitle_search MATCH ? ORDER BY c.title LIMIT ?""",
                 (f'"{query.replace(chr(34), chr(34)*2)}"', max(1, min(int(limit), 500)))
             ).fetchall()
         except sqlite3.OperationalError:
@@ -197,7 +358,7 @@ def search_subtitles(db, query, limit=100):
             """SELECT c.title AS course_title, c.platform, c.url AS course_url,
                       c.cover_url, s.video_id, s.text, s.start_ms, s.end_ms
                FROM subtitles s JOIN courses c ON c.id=s.course_id
-               WHERE instr(s.text,?)>0 ORDER BY c.title LIMIT ?""",
+               WHERE c.access_type='free' AND instr(s.text,?)>0 ORDER BY c.title LIMIT ?""",
             (query, max(1, min(int(limit), 500)))
         ).fetchall()
     return [{**dict(r), "time": timestamp(r["start_ms"])} for r in rows]
@@ -285,7 +446,7 @@ def agent_chat(user_message, search_context=""):
     if not provider:
         return None, "未配置 LLM API Key，请在 config.py 中填入至少一个 LLM 提供商的 Key。"
 
-    system_prompt = """你是 openCourses 公开课助手，帮助用户发现和了解优质公开课程。
+    system_prompt = """你是果真Server 公开课助手，帮助用户发现和了解优质公开课程。
 你可以：
 - 根据用户兴趣推荐课程
 - 解释课程内容和难度
@@ -361,9 +522,9 @@ def submit_application(db, data):
 # ── MCP (Model Context Protocol) ─────────────────────────────────────────
 MCP_MANIFEST = {
     "schema_version": "v1",
-    "name_for_human": "openCourses 公开课索引",
-    "name_for_model": "opencourses",
-    "description_for_human": "搜索公开课课程和视频字幕，获取时间戳跳转链接",
+    "name_for_human": "果真Server 真实公开课数据开放平台",
+    "name_for_model": "guozhenserver",
+    "description_for_human": "搜索真实公开课课程和视频字幕，获取时间戳跳转链接",
     "description_for_model": "Search open courses and timestamped subtitles across platforms like Bilibili and YouTube. Returns course metadata and subtitle segments with video timestamps.",
     "auth": {"type": "none"},
     "api": {"type": "openapi", "url": "/mcp/openapi.json"},
@@ -375,7 +536,7 @@ MCP_MANIFEST = {
                 "type": "object",
                 "properties": {
                     "query":    {"type": "string",  "description": "搜索关键词"},
-                    "category": {"type": "string",  "description": "课程分类，如计算机、数学科学、经管"},
+                    "category": {"type": "string",  "description": "一级学科分类，如计算机与信息、数学与统计、经济与金融"},
                     "limit":    {"type": "integer", "description": "返回数量，默认20，最大50"},
                 },
                 "required": ["query"]
@@ -409,7 +570,7 @@ MCP_MANIFEST = {
 
 MCP_OPENAPI = {
     "openapi": "3.0.0",
-    "info": {"title": "openCourses API", "version": "1.0.0"},
+        "info": {"title": "果真Server API", "version": "1.0.0"},
     "paths": {
         "/api/search": {
             "get": {
@@ -432,6 +593,20 @@ MCP_OPENAPI = {
                 ]
             }
         },
+        "/api/taxonomy": {
+            "get": {
+                "operationId": "get_taxonomy",
+                "summary": "获取课程学科目录",
+                "responses": {"200": {"description": "一级和二级学科目录"}}
+            }
+        },
+        "/api/coverage": {
+            "get": {
+                "operationId": "get_course_coverage",
+                "summary": "获取学科收录覆盖统计",
+                "responses": {"200": {"description": "按一级和二级学科统计课程、字幕和评价覆盖"}}
+            }
+        },
         "/api/agent": {
             "post": {
                 "operationId": "ask_agent",
@@ -450,7 +625,7 @@ MCP_OPENAPI = {
 
 # ── A2A (Google Agent-to-Agent Protocol) ─────────────────────────────────
 A2A_AGENT_CARD = {
-    "name": "openCourses Agent",
+    "name": "果真Server Agent",
     "description": "公开课索引 Agent，可搜索课程、检索字幕时间戳、提供学习建议",
     "url": "",          # 运行时动态填入
     "version": "1.0.0",
@@ -539,13 +714,15 @@ class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
 
-    def json_response(self, obj, status=200):
+    def json_response(self, obj, status=200, headers=None):
         body = json.dumps(obj, ensure_ascii=False, indent=None).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -566,13 +743,41 @@ class Handler(SimpleHTTPRequestHandler):
         qs = parse_qs(p.query, encoding="utf-8")
         path = p.path
 
+        if path.startswith("/api/") and path not in {"/api/account"} and not path.startswith("/api/auth/"):
+            bearer = _bearer_token(self)
+            if bearer:
+                with connect() as db:
+                    key = _api_key_data(db, bearer, count=True)
+                    if not key:
+                        self.json_response({"error": "API key 无效或已撤销"}, 401)
+                        return
+                    if key["used_this_month"] >= key["quota_monthly"]:
+                        self.json_response({"error": "API key 本月额度已用完"}, 429)
+                        return
+
+        if path == "/api/account":
+            with connect() as db:
+                user = _session_user(db, _session_token(self))
+                if not user:
+                    self.json_response({"error": "请先登录"}, 401)
+                    return
+                _reset_expired_key_usage(db, user["id"])
+                all_keys = db.execute("SELECT * FROM user_api_keys WHERE user_id=? ORDER BY created_at DESC", (user["id"],)).fetchall()
+                keys = [row for row in all_keys if not row["revoked_at"]]
+                usage = sum(row["used_this_month"] for row in all_keys)
+                quota = sum(row["quota_monthly"] for row in all_keys)
+                self.json_response({"user": dict(user), "usage": {"used_this_month": usage,
+                    "quota_monthly": quota, "reset_at": min((row["reset_at"] for row in all_keys), default="")},
+                    "keys": [_public_key(row) for row in keys]})
+            return
+
         # ── 健康检查 ──────────────────────────────────────────────────────
         if path == "/api/health":
             with connect() as db:
                 provider = _pick_provider()
                 self.json_response({
                     "ok": True,
-                    "project": "openCoursesServer",
+                    "project": "GuozhenServer",
                     "version": "1.0.0",
                     "courses":           db.execute("SELECT count(*) FROM courses").fetchone()[0],
                     "subtitle_segments": db.execute("SELECT count(*) FROM subtitles").fetchone()[0],
@@ -581,6 +786,22 @@ class Handler(SimpleHTTPRequestHandler):
                     "mcp_endpoint":      "/mcp/manifest.json",
                     "a2a_endpoint":      "/.well-known/agent.json",
                 })
+            return
+
+        if path == "/api/taxonomy":
+            self.json_response({"taxonomy": TAXONOMY})
+            return
+
+        if path == "/api/coverage":
+            with connect() as db:
+                rows = db.execute("""
+                    SELECT c.category,c.subcategory,COUNT(*) AS courses,
+                           SUM(CASE WHEN EXISTS(SELECT 1 FROM subtitles s WHERE s.course_id=c.id) THEN 1 ELSE 0 END) AS searchable_courses,
+                           SUM(CASE WHEN c.rating_value IS NOT NULL THEN 1 ELSE 0 END) AS rated_courses
+                    FROM courses c WHERE c.access_type='free'
+                    GROUP BY c.category,c.subcategory ORDER BY c.category,c.subcategory
+                """).fetchall()
+            self.json_response({"coverage": [dict(row) for row in rows]})
             return
 
         # ── 课程搜索 ──────────────────────────────────────────────────────
@@ -638,6 +859,103 @@ class Handler(SimpleHTTPRequestHandler):
             data = json.loads(body) if body else {}
         except json.JSONDecodeError:
             self.json_response({"error": "invalid JSON"}, 400)
+            return
+        if not isinstance(data, dict):
+            self.json_response({"error": "JSON body must be an object"}, 400)
+            return
+
+        if path.startswith("/api/") and not path.startswith(("/api/auth/", "/api/account/")):
+            bearer = _bearer_token(self)
+            if bearer:
+                with connect() as db:
+                    key = _api_key_data(db, bearer, count=True)
+                    if not key:
+                        self.json_response({"error": "API key 无效或已撤销"}, 401)
+                        return
+                    if key["used_this_month"] >= key["quota_monthly"]:
+                        self.json_response({"error": "API key 本月额度已用完"}, 429)
+                        return
+
+        if path in {"/api/auth/register", "/api/auth/login"}:
+            email_value = data.get("email") or ""
+            email = email_value.strip().lower() if isinstance(email_value, str) else ""
+            password = data.get("password") or ""
+            if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
+                self.json_response({"error": "请输入有效邮箱地址"}, 400)
+                return
+            if not isinstance(password, str) or len(password) < 8 or len(password) > 256:
+                self.json_response({"error": "密码长度需为 8 至 256 个字符"}, 400)
+                return
+            with connect() as db:
+                if path.endswith("register"):
+                    name_value = data.get("name") or email.split("@", 1)[0]
+                    name = name_value.strip()[:80] if isinstance(name_value, str) else ""
+                    if not name:
+                        self.json_response({"error": "请填写昵称"}, 400)
+                        return
+                    try:
+                        cur = db.execute("INSERT INTO users(email,display_name,password_hash,created_at) VALUES(?,?,?,?)",
+                                         (email, name, _password_hash(password), _utcnow().isoformat()))
+                    except sqlite3.IntegrityError:
+                        self.json_response({"error": "该邮箱已注册，请直接登录"}, 409)
+                        return
+                    user_id = cur.lastrowid
+                else:
+                    user = db.execute("SELECT id,password_hash FROM users WHERE email=?", (email,)).fetchone()
+                    if not user or not _password_matches(password, user["password_hash"]):
+                        self.json_response({"error": "邮箱或密码错误"}, 401)
+                        return
+                    user_id = user["id"]
+                token = _new_session(db, user_id)
+                user = db.execute("SELECT id,email,display_name FROM users WHERE id=?", (user_id,)).fetchone()
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower() == "https" else ""
+            cookie = f"guozhen_session={token}; Max-Age=2592000; Path=/api; HttpOnly; SameSite=Strict{secure}"
+            self.json_response({"ok": True, "user": dict(user)}, headers={"Set-Cookie": cookie})
+            return
+
+        if path == "/api/auth/logout":
+            with connect() as db:
+                db.execute("DELETE FROM user_sessions WHERE token_hash=?", (_token_hash(_session_token(self)),))
+            self.json_response({"ok": True}, headers={"Set-Cookie": "guozhen_session=; Max-Age=0; Path=/api; HttpOnly; SameSite=Strict"})
+            return
+
+        if path == "/api/account/keys":
+            with connect() as db:
+                user = _session_user(db, _session_token(self))
+                if not user:
+                    self.json_response({"error": "请先登录"}, 401)
+                    return
+                active = db.execute("SELECT count(*) FROM user_api_keys WHERE user_id=? AND revoked_at=''", (user["id"],)).fetchone()[0]
+                if active >= 10:
+                    self.json_response({"error": "最多可创建 10 个有效 API key"}, 400)
+                    return
+                label_value = data.get("name") or "默认 API key"
+                label = label_value.strip()[:80] if isinstance(label_value, str) else "默认 API key"
+                label = label or "默认 API key"
+                secret = "gzs_" + secrets.token_urlsafe(32)
+                now = _utcnow()
+                next_reset = datetime(now.year + (now.month == 12), 1 if now.month == 12 else now.month + 1, 1, tzinfo=timezone.utc)
+                key_id = secrets.token_hex(12)
+                quota = int(getattr(cfg, "PLAN_FREE_PERSONAL", 1000))
+                db.execute("""INSERT INTO user_api_keys(id,user_id,name,secret_hash,secret_prefix,quota_monthly,reset_at,created_at)
+                    VALUES(?,?,?,?,?,?,?,?)""", (key_id, user["id"], label, _token_hash(secret), secret[:12], quota,
+                    next_reset.isoformat(), now.isoformat()))
+            self.json_response({"ok": True, "key": secret, "message": "请立即复制 API key；关闭后无法再次查看完整密钥。"}, 201)
+            return
+
+        if path.startswith("/api/account/keys/") and path.endswith("/revoke"):
+            key_id = path.split("/")[-2]
+            with connect() as db:
+                user = _session_user(db, _session_token(self))
+                if not user:
+                    self.json_response({"error": "请先登录"}, 401)
+                    return
+                cur = db.execute("UPDATE user_api_keys SET revoked_at=? WHERE id=? AND user_id=? AND revoked_at=''",
+                                 (_utcnow().isoformat(), key_id, user["id"]))
+                if not cur.rowcount:
+                    self.json_response({"error": "API key 不存在或已撤销"}, 404)
+                    return
+            self.json_response({"ok": True})
             return
 
         # ── Agent 问答 ────────────────────────────────────────────────────
@@ -715,7 +1033,7 @@ if __name__ == "__main__":
     host = cfg.HOST
     port = cfg.PORT
     provider = _pick_provider()
-    print(f"openCoursesServer  http://{host}:{port}")
+    print(f"果真Server  http://{host}:{port}")
     print(f"数据库：{DB_PATH}")
     print(f"LLM：{provider or '未配置（Agent 问答不可用）'}")
     print(f"MCP：http://{host}:{port}/mcp/manifest.json")

@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import secrets
 import re
@@ -14,6 +15,8 @@ from urllib.parse import urlencode
 from html.parser import HTMLParser
 
 from server import connect
+from server import course_type_for
+from taxonomy import TAXONOMY, classify_course, classics_tags
 
 USER_AGENT = "OpenCourseIndex/0.1 (public catalog metadata only)"
 OPEN_PAGES = ["https://open.163.com/ocw/", "https://open.163.com/cuvocw/"]
@@ -54,29 +57,121 @@ def anchors(body):
     return parser.items
 
 
-def category_for(title):
-    text = title.lower()
-    for category, words in [
-        ("计算机", ("python", "人工智能", "计算机", "编程", "算法", "数据分析", "ai")),
-        ("数学科学", ("数学", "物理", "化学", "科学", "统计", "微积分")),
-        ("经管", ("经济", "金融", "管理", "商业", "市场", "投资")),
-        ("人文社科", ("心理", "历史", "哲学", "文学", "法律", "社会")),
-        ("艺术设计", ("艺术", "设计", "绘画", "摄影", "音乐", "美术")),
-        ("语言", ("英语", "日语", "法语", "语言", "口语")),
-    ]:
-        if any(word in text for word in words):
-            return category
-    return "公开课"
-
-
-def record(platform, title, url, source_url):
+def record(platform, title, url, source_url, access_type="unknown"):
     title = re.sub(r"\s+", " ", title).strip(" ·|")
     if len(title) < 3 or len(title) > 140 or title in {"更多", "查看全部", "客户端下载", "个人中心"}:
         return None
+    category, subcategory = classify_course(title)
     return {"id": hashlib.sha256((platform + "|" + url).encode()).hexdigest()[:24],
             "platform": platform, "title": title, "teacher": "", "institution": "",
-            "category": category_for(title), "url": url, "source_url": source_url,
-            "summary": "", "updated_at": datetime.now(timezone.utc).isoformat()}
+            "category": category, "subcategory": subcategory, "tags": "",
+            "course_type": course_type_for(title), "access_type": access_type,
+            "rating_value": None, "rating_scale": None, "rating_count": None,
+            "rating_source": "", "rating_checked_at": "",
+            "url": url, "source_url": source_url,
+            "summary": "", "cover_url": "", "updated_at": datetime.now(timezone.utc).isoformat()}
+
+
+def course_from_json(course, source_url, lineno):
+    if not isinstance(course, dict) or not all(
+            isinstance(course.get(key), str) and course[key].strip()
+            for key in ("platform", "title", "url")):
+        raise ValueError(f"第 {lineno} 行必须包含 course.platform/title/url")
+    access_type = course.get("access_type") or "unknown"
+    if access_type == "paid":
+        raise ValueError(f"第 {lineno} 行是付费课程，按收录规则不导入")
+    if access_type not in {"free", "unknown"}:
+        raise ValueError(f"第 {lineno} 行 course.access_type 必须为 free、paid 或 unknown")
+
+    item = record(course["platform"], course["title"], course["url"], source_url, access_type)
+    if item is None:
+        raise ValueError(f"第 {lineno} 行课程标题不符合收录格式")
+    item["id"] = course.get("id") or item["id"]
+    for key in ("teacher", "institution", "summary", "cover_url"):
+        if course.get(key):
+            if not isinstance(course[key], str):
+                raise ValueError(f"第 {lineno} 行 course.{key} 必须是字符串")
+            item[key] = course[key]
+    if course.get("course_type"):
+        if course["course_type"] not in {"课程", "讲座", "系列讲座"}:
+            raise ValueError(f"第 {lineno} 行 course.course_type 必须是课程、讲座或系列讲座")
+        item["course_type"] = course["course_type"]
+
+    supplied_category = course.get("category")
+    if supplied_category in TAXONOMY:
+        item["category"] = supplied_category
+        supplied_subcategory = course.get("subcategory")
+        if supplied_subcategory in TAXONOMY[supplied_category]:
+            item["subcategory"] = supplied_subcategory
+
+    tags = course.get("tags") or []
+    if isinstance(tags, str):
+        tags = [tag.strip() for tag in tags.replace("，", ",").split(",") if tag.strip()]
+    if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+        raise ValueError(f"第 {lineno} 行 course.tags 必须是字符串数组")
+    tags = list(dict.fromkeys(tags + classics_tags(course["title"])))
+    item["tags"] = json.dumps(tags, ensure_ascii=False)
+
+    rating = course.get("rating")
+    if rating is None:
+        rating = {}
+    if not isinstance(rating, dict):
+        raise ValueError(f"第 {lineno} 行 rating 必须是对象")
+    for key in ("source", "checked_at"):
+        if rating.get(key) is not None and not isinstance(rating[key], str):
+            raise ValueError(f"第 {lineno} 行 rating.{key} 必须是字符串")
+    rating_value, rating_scale = rating.get("value"), rating.get("scale")
+    rating_count = rating.get("count")
+    if (rating_value is None) != (rating_scale is None):
+        raise ValueError(f"第 {lineno} 行 rating.value 与 rating.scale 必须同时提供")
+    if rating_value is not None:
+        try:
+            rating_value, rating_scale = float(rating_value), float(rating_scale)
+        except (TypeError, ValueError):
+            raise ValueError(f"第 {lineno} 行 rating.value 和 rating.scale 必须是数字")
+        if (not math.isfinite(rating_value) or not math.isfinite(rating_scale)
+                or rating_scale <= 0 or rating_value < 0 or rating_value > rating_scale):
+            raise ValueError(f"第 {lineno} 行评分必须满足 0 <= value <= scale 且 scale > 0")
+    if rating_count is not None:
+        try:
+            parsed_count = float(rating_count)
+        except (TypeError, ValueError):
+            raise ValueError(f"第 {lineno} 行 rating.count 必须是非负整数")
+        if not math.isfinite(parsed_count) or not parsed_count.is_integer() or parsed_count < 0:
+            raise ValueError(f"第 {lineno} 行 rating.count 必须是非负整数")
+        rating_count = int(parsed_count)
+    item.update({
+        "rating_value": rating_value, "rating_scale": rating_scale,
+        "rating_count": rating_count, "rating_source": rating.get("source", ""),
+        "rating_checked_at": rating.get("checked_at", ""),
+    })
+    return item
+
+
+def upsert_course(db, item):
+    db.execute("""INSERT INTO courses(
+        id,platform,title,teacher,institution,category,subcategory,tags,course_type,access_type,
+        rating_value,rating_scale,rating_count,rating_source,rating_checked_at,
+        url,source_url,summary,cover_url,updated_at
+    ) VALUES(
+        :id,:platform,:title,:teacher,:institution,:category,:subcategory,:tags,:course_type,:access_type,
+        :rating_value,:rating_scale,:rating_count,:rating_source,:rating_checked_at,
+        :url,:source_url,:summary,:cover_url,:updated_at
+    ) ON CONFLICT(id) DO UPDATE SET
+        title=excluded.title,teacher=CASE WHEN excluded.teacher!='' THEN excluded.teacher ELSE courses.teacher END,
+        institution=CASE WHEN excluded.institution!='' THEN excluded.institution ELSE courses.institution END,
+        category=excluded.category,subcategory=excluded.subcategory,
+        tags=CASE WHEN excluded.tags!='[]' AND excluded.tags!='' THEN excluded.tags ELSE courses.tags END,
+        course_type=excluded.course_type,
+        access_type=CASE WHEN excluded.access_type!='unknown' THEN excluded.access_type ELSE courses.access_type END,
+        source_url=excluded.source_url,updated_at=excluded.updated_at,
+        summary=CASE WHEN excluded.summary!='' THEN excluded.summary ELSE courses.summary END,
+        cover_url=CASE WHEN excluded.cover_url!='' THEN excluded.cover_url ELSE courses.cover_url END,
+        rating_value=COALESCE(excluded.rating_value,courses.rating_value),
+        rating_scale=COALESCE(excluded.rating_scale,courses.rating_scale),
+        rating_count=COALESCE(excluded.rating_count,courses.rating_count),
+        rating_source=CASE WHEN excluded.rating_source!='' THEN excluded.rating_source ELSE courses.rating_source END,
+        rating_checked_at=CASE WHEN excluded.rating_checked_at!='' THEN excluded.rating_checked_at ELSE courses.rating_checked_at END""", item)
 
 
 def scrape_open163():
@@ -85,7 +180,7 @@ def scrape_open163():
         for item in anchors(get_html(page)):
             url = urllib.parse.urljoin(page, item["href"])
             if "open.163.com/newview/movie/free?" in url and "pid=" in url and "mid=" in url:
-                row = record("网易公开课", item["label"], url, page)
+                row = record("网易公开课", item["label"], url, page, "free")
                 if row:
                     result.append(row)
         time.sleep(.6)
@@ -168,16 +263,14 @@ def scrape_icourse163():
 def store(records, icourse_status=("authorization_required", "尚未配置平台凭据")):
     with connect() as db:
         for item in records:
-            db.execute("""INSERT INTO courses(id,platform,title,teacher,institution,category,url,source_url,summary,updated_at)
-                VALUES(:id,:platform,:title,:teacher,:institution,:category,:url,:source_url,:summary,:updated_at)
-                ON CONFLICT(id) DO UPDATE SET title=excluded.title,category=excluded.category,
-                source_url=excluded.source_url,updated_at=excluded.updated_at""", item)
+            if item.get("access_type") == "paid":
+                continue
+            upsert_course(db, item)
         now = datetime.now(timezone.utc).isoformat()
         status = [
             ("open163", "网易公开课", "live", "公开目录页课程元数据已同步"),
             ("study163", "网易云课堂", "live", "公开目录页课程元数据已同步"),
             ("icourse163", "中国大学MOOC", icourse_status[0], icourse_status[1]),
-            ("icourses", "爱课程", "authorization_required", "目录由前端加载；公开抓取遇验证码，等待官方数据授权"),
             ("xuetangx", "学堂在线", "authorization_required", "课程详情和字幕数据需按平台授权接入"),
         ]
         # bilibili/youtube 状态由各自适配器维护，此处不覆盖
@@ -194,14 +287,14 @@ def import_captions(path):
             if not line.strip():
                 continue
             row = json.loads(line)
+            if not isinstance(row, dict):
+                raise ValueError(f"第 {lineno} 行必须是 JSON 对象")
             course = row.get("course", {})
-            if not all((course.get("platform"), course.get("title"), course.get("url"), row.get("text"))) or not isinstance(row.get("start_ms"), int):
+            if not row.get("text") or not isinstance(row.get("start_ms"), int):
                 raise ValueError(f"第 {lineno} 行必须包含 course.platform/title/url、text、整数 start_ms")
-            cid = course.get("id") or hashlib.sha256((course["platform"] + "|" + course["url"]).encode()).hexdigest()[:24]
-            now = datetime.now(timezone.utc).isoformat()
-            db.execute("""INSERT INTO courses(id,platform,title,url,source_url,updated_at) VALUES(?,?,?,?,?,?)
-                ON CONFLICT(id) DO UPDATE SET title=excluded.title,url=excluded.url""",
-                       (cid, course["platform"], course["title"], course["url"], row.get("source_url", ""), now))
+            item = course_from_json(course, row.get("source_url", ""), lineno)
+            cid = item["id"]
+            upsert_course(db, item)
             db.execute("INSERT INTO subtitles(course_id,video_id,text,start_ms,end_ms,source_url) VALUES(?,?,?,?,?,?)",
                        (cid, row.get("video_id", ""), row["text"], row["start_ms"], row.get("end_ms", 0), row.get("source_url", "")))
             db.execute("INSERT INTO subtitle_search(text,course_id,video_id,start_ms,end_ms) VALUES(?,?,?,?,?)",
@@ -210,12 +303,33 @@ def import_captions(path):
     return added
 
 
+def import_courses(path):
+    records = []
+    with open(path, encoding="utf-8") as fp:
+        for lineno, line in enumerate(fp, 1):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            course = row.get("course", row) if isinstance(row, dict) else None
+            source_url = row.get("source_url", "") if isinstance(row, dict) else ""
+            records.append(course_from_json(course, source_url, lineno))
+    with connect() as db:
+        for item in records:
+            upsert_course(db, item)
+    return len(records)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--captions", help="导入已获授权的字幕 JSONL 数据")
+    parser.add_argument("--courses", help="导入课程元数据 JSONL 数据（可含评价汇总）")
     args = parser.parse_args()
+    if args.captions and args.courses:
+        parser.error("--captions 和 --courses 不能同时使用")
     if args.captions:
         print(f"已导入 {import_captions(args.captions)} 条授权字幕片段")
+    elif args.courses:
+        print(f"已导入 {import_courses(args.courses)} 门课程元数据")
     else:
         icourse_rows, icourse_state, icourse_detail = scrape_icourse163()
         rows = {row["id"]: row for row in scrape_open163() + scrape_study163() + icourse_rows}

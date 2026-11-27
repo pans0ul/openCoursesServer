@@ -1,4 +1,4 @@
-# 知课 · 公开课索引
+# 果真Server · 真实公开课数据开放平台
 
 聚合 B站、YouTube、网易公开课等平台的公开课字幕，支持按关键词检索字幕内容，命中后直接跳转到视频对应播放进度。
 
@@ -117,21 +117,36 @@ python3 contrib/youtube_to_jsonl.py --search "MIT linear algebra" --max 10 --out
 python3 ingest.py --captions my_subtitles.jsonl
 ```
 
+只有课程元数据（例如平台提供的评分汇总）时，也可以用每行一条课程记录的 JSONL 导入：
+```json
+{"course":{"platform":"平台名","title":"课程标题","url":"https://...","access_type":"free","rating":{"value":4.8,"scale":5,"count":126,"source":"课程页","checked_at":"2026-11-24"}}}
+```
+```bash
+python3 ingest.py --courses course_metadata.jsonl
+```
+
 ---
 
 ## JSONL 格式说明
 
-每行一条字幕，贡献者可以手工编写：
+每行一条字幕，贡献者可以手工编写。课程分类、类型、收费状态和平台评分是可选元数据：
 
 ```json
-{"course":{"platform":"平台名","title":"课程标题","url":"https://..."},"video_id":"唯一ID","start_ms":18780,"end_ms":24270,"text":"字幕文字","source_url":""}
+{"course":{"platform":"平台名","title":"课程标题","url":"https://...","category":"数学与统计","subcategory":"线性代数","tags":["矩阵","特征值"],"course_type":"课程","access_type":"free","rating":{"value":4.8,"scale":5,"count":126,"source":"课程平台","checked_at":"2026-11-24"}},"video_id":"唯一ID","start_ms":18780,"end_ms":24270,"text":"字幕文字","source_url":""}
 ```
+
+课程学习内容需付费才能访问时，不收录。导入时将 `course.access_type` 设为 `paid` 会拒绝该行；不确定时使用 `unknown`，确认免费时使用 `free`。VTT/SRT 转换器默认写入 `unknown`；确认免费后使用 `--access-type free`。`unknown` 课程会暂存，但不会出现在课程或字幕搜索及覆盖统计中。`course.rating` 可省略；如填写，`value` 与 `scale` 必须同时提供，且满足 `0 <= value <= scale`。只记录平台评分汇总，不导入用户评论原文。课程目录和收录标准草案见 [doc/mvp_course_taxonomy_draft.md](doc/mvp_course_taxonomy_draft.md)。
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `course.platform` | 字符串 | 平台名，如 `B站公开课`、`YouTube`、`Coursera` |
 | `course.title` | 字符串 | 课程标题 |
 | `course.url` | 字符串 | 课程页面链接（用于跳转） |
+| `course.category` / `course.subcategory` | 字符串 | 一级学科和二级学科；省略时按标题尝试分类 |
+| `course.tags` | 字符串数组 | 可选主题标签 |
+| `course.course_type` | 字符串 | 可选类型，如 `课程`、`讲座`、`系列讲座` |
+| `course.access_type` | `free` / `paid` / `unknown` | 课程内容收费状态；付费课程会被拒绝导入 |
+| `course.rating` | 对象 | 可选评分汇总：`value`、`scale`、`count`、`source`、`checked_at` |
 | `video_id` | 字符串 | 视频唯一标识（同一课程不同分P用不同 ID） |
 | `start_ms` | 整数 | 字幕开始时间（毫秒） |
 | `end_ms` | 整数 | 字幕结束时间（毫秒） |
@@ -149,6 +164,22 @@ python3 ingest.py --captions my_subtitles.jsonl
 | `GET /api/health` | 课程数、字幕数、来源状态 |
 | `GET /api/search?q=关键词&category=计算机` | 课程搜索 |
 | `GET /api/search_subtitles?q=关键词&limit=20` | 字幕全文搜索，返回时间戳 |
+| `GET /api/taxonomy` | 一级和二级学科目录 |
+| `GET /api/coverage` | 按学科统计免费课程、可检索字幕课程和有评分课程数量 |
+
+### 账号与 API key
+
+网页右上角可注册或登录邮箱账号。登录会设置 30 天的 HttpOnly 会话 Cookie；注册不需要审核。每个账号最多创建 10 个 API key。完整 key 只在创建时显示一次，可在账户面板查看用量并撤销。
+
+```text
+POST /api/auth/register   {"email":"you@example.com","password":"至少 8 位","name":"昵称"}
+POST /api/auth/login      {"email":"you@example.com","password":"至少 8 位"}
+GET  /api/account         登录后使用会话 Cookie
+POST /api/account/keys    登录后使用会话 Cookie
+POST /api/account/keys/<key-id>/revoke   撤销 key
+```
+
+登录后的浏览器请求使用会话 Cookie；调用公开数据 API 时携带 `Authorization: Bearer <API key>` 会计入个人月度用量并受额度限制。未携带 API key 的匿名浏览仍可使用公开搜索。个人免费 key 每月额度取自 `PLAN_FREE_PERSONAL`。撤销后的 key 立即失效。
 
 ---
 
@@ -161,7 +192,6 @@ python3 ingest.py --captions my_subtitles.jsonl
 | 网易公开课 | ✅ 元数据已接入 | 公开目录，无字幕 |
 | 网易云课堂 | ✅ 元数据已接入 | 公开目录，无字幕 |
 | 中国大学MOOC | ⚠️ 待授权 | 需平台分配 `ICOURSE_APP_ID` / `ICOURSE_APP_SECRET` |
-| 爱课程 | ⚠️ 待授权 | 目录由前端动态加载 |
 | 学堂在线 | ⚠️ 待授权 | 字幕需平台授权 |
 | Coursera / TED 等 | 🔧 手动导入 | 用 `contrib/vtt_to_jsonl.py` 或 `contrib/srt_to_jsonl.py` |
 

@@ -159,7 +159,7 @@ def get_transcript(video_id):
 
 def write_jsonl(fp, video_id, title, channel, transcript):
     url = f"https://www.youtube.com/watch?v={video_id}"
-    course = {"platform": "YouTube", "title": title, "url": url}
+    course = {"platform": "YouTube", "title": title, "url": url, "access_type": "free"}
     count = 0
     for seg in transcript:
         if hasattr(seg, "text"):
