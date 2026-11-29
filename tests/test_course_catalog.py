@@ -6,6 +6,8 @@ from pathlib import Path
 
 from scripts import server
 from scripts.ingest import import_captions, import_courses
+from scripts.ingest_youtube import store_video
+from scripts.transcribe_audio import store_segments
 from taxonomy import TAXONOMY, classify_course
 
 
@@ -39,7 +41,71 @@ class CourseCatalogTests(unittest.TestCase):
         with server.connect() as migrated:
             row = migrated.execute("""SELECT category,subcategory,course_type,access_type
                                       FROM courses WHERE id='legacy'""").fetchone()
+            metrics = migrated.execute("""SELECT view_count,like_count,comment_count,metrics_checked_at
+                                          FROM courses WHERE id='legacy'""").fetchone()
+            transcript_type = migrated.execute("PRAGMA table_info(subtitles)").fetchall()
         self.assertEqual(tuple(row), ("数学与统计", "线性代数", "课程", "free"))
+        self.assertEqual(tuple(metrics), (None, None, None, ""))
+        self.assertIn("transcript_type", [column[1] for column in transcript_type])
+
+    def test_removed_163_platform_courses_and_source_are_purged(self):
+        with server.connect() as db:
+            db.execute("""INSERT INTO courses(id,platform,title,url,access_type,updated_at)
+                VALUES('removed-course','网易云课堂','旧课程','https://study.163.com/course/1','free','2026-01-01')""")
+            db.execute("""INSERT INTO courses(id,platform,title,url,access_type,updated_at)
+                VALUES('kept-course','网易公开课','保留课程','https://open.163.com/course/1','free','2026-01-01')""")
+            db.execute("""INSERT INTO subtitles(course_id,video_id,text,start_ms,end_ms)
+                VALUES('removed-course','video-1','旧字幕',0,1000)""")
+            db.execute("""INSERT INTO subtitle_search(text,course_id,video_id,start_ms,end_ms)
+                VALUES('旧字幕','removed-course','video-1',0,1000)""")
+            db.execute("""INSERT INTO sources(id,label,status,detail)
+                VALUES('study163','网易云课堂','live','legacy source')""")
+
+        with server.connect() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM courses WHERE platform='网易云课堂'").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM subtitles WHERE course_id='removed-course'").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM subtitle_search WHERE course_id='removed-course'").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM sources WHERE id='study163'").fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT count(*) FROM courses WHERE id='kept-course'").fetchone()[0], 1)
+
+    def test_youtube_video_metrics_are_saved_on_video_course(self):
+        with server.connect() as db:
+            course_id = store_video(db, "abc12345678", "测试课程", "测试频道", "公开课", {
+                "viewCount": "12345", "likeCount": "678", "commentCount": "90"
+            })
+            row = db.execute("""SELECT view_count,like_count,comment_count,metrics_checked_at
+                                FROM courses WHERE id=?""", (course_id,)).fetchone()
+        self.assertEqual(tuple(row)[:3], (12345, 678, 90))
+        self.assertTrue(row["metrics_checked_at"])
+
+    def test_asr_segments_are_timestamped_searchable_and_replaceable(self):
+        with server.connect() as db:
+            db.execute("""INSERT INTO courses(id,platform,title,url,access_type,updated_at)
+                VALUES('free-course','YouTube','公开课','https://example.test/video','free','2026-01-01')""")
+            db.execute("""INSERT INTO subtitles(course_id,video_id,text,start_ms,end_ms,transcript_type)
+                VALUES('free-course','video-1','平台字幕内容',1000,2000,'platform')""")
+            db.execute("""INSERT INTO subtitle_search(text,course_id,video_id,start_ms,end_ms)
+                VALUES('平台字幕内容','free-course','video-1',1000,2000)""")
+
+        segments = [{"start": 3.2, "end": 4.8, "text": "自动识别的课堂内容"}]
+        self.assertEqual(store_segments("free-course", "video-1", segments, "small"), 1)
+        self.assertEqual(store_segments("free-course", "video-1", segments, "small"), 1)
+        with server.connect() as db:
+            rows = db.execute("""SELECT text,start_ms,end_ms,transcript_type,transcript_model
+                FROM subtitles WHERE course_id='free-course' ORDER BY start_ms""").fetchall()
+            hits = server.search_subtitles(db, "课堂内容")
+            course = server.search(db, "公开课")[0]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(tuple(rows[1]), ("自动识别的课堂内容", 3200, 4800, "asr", "small"))
+        self.assertEqual(hits[0]["transcript_type"], "asr")
+        self.assertEqual(course["asr_segment_count"], 1)
+
+    def test_asr_rejects_paid_or_unverified_courses(self):
+        with server.connect() as db:
+            db.execute("""INSERT INTO courses(id,platform,title,url,access_type,updated_at)
+                VALUES('paid-course','测试平台','收费课','https://example.test/paid','paid','2026-01-01')""")
+        with self.assertRaisesRegex(ValueError, "已确认免费的课程"):
+            store_segments("paid-course", "video-1", [{"start": 0, "end": 1, "text": "字幕"}], "small")
 
     def test_search_hides_paid_and_unverified_courses_and_returns_ratings(self):
         path = Path(self.temp_dir.name) / "captions.jsonl"
@@ -70,6 +136,8 @@ class CourseCatalogTests(unittest.TestCase):
             results = server.search(db, "概率论入门")
             self.assertEqual([item["title"] for item in results], ["概率论入门"])
             self.assertEqual((results[0]["rating_value"], results[0]["rating_count"]), (4.7, 42))
+            self.assertEqual(results[0]["subtitle_segment_count"], 1)
+            self.assertEqual(results[0]["asr_segment_count"], 0)
             self.assertEqual(server.search(db, "付费课程"), [])
             self.assertEqual(server.search(db, "待核实课程"), [])
             hits = server.search_subtitles(db, "概率分布")

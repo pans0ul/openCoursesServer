@@ -26,7 +26,6 @@ from taxonomy import TAXONOMY, classify_course, classics_tags
 
 USER_AGENT = "OpenCourseIndex/0.1 (public catalog metadata only)"
 OPEN_PAGES = ["https://open.163.com/ocw/", "https://open.163.com/cuvocw/"]
-STUDY_HOME = "https://study.163.com/"
 
 
 class Anchors(HTMLParser):
@@ -193,34 +192,6 @@ def scrape_open163():
     return result
 
 
-def scrape_study163():
-    home = get_html(STUDY_HOME)
-    pages = [STUDY_HOME]
-    for item in anchors(home):
-        href = item["href"]
-        if href.startswith("/category/") or "study.163.com/category/" in href:
-            url = urllib.parse.urljoin(STUDY_HOME, href)
-            if url not in pages:
-                pages.append(url)
-        if len(pages) == 12:
-            break
-    result = []
-    for page in pages:
-        try:
-            body = home if page == STUDY_HOME else get_html(page)
-            for item in anchors(body):
-                url = urllib.parse.urljoin(page, item["href"])
-                if ("study.163.com/course/introduction/" in url or
-                        "study.163.com/course/introduction.htm?courseId=" in url):
-                    row = record("网易云课堂", item["label"], url, page)
-                    if row:
-                        result.append(row)
-            time.sleep(.6)
-        except Exception as exc:
-            print(f"跳过目录页 {page}: {exc}")
-    return result
-
-
 def scrape_icourse163():
     """Use MOOC's partner API only when platform-issued credentials are configured."""
     app_id, app_secret = os.environ.get("ICOURSE_APP_ID"), os.environ.get("ICOURSE_APP_SECRET")
@@ -275,7 +246,6 @@ def store(records, icourse_status=("authorization_required", "尚未配置平台
         now = datetime.now(timezone.utc).isoformat()
         status = [
             ("open163", "网易公开课", "live", "公开目录页课程元数据已同步"),
-            ("study163", "网易云课堂", "live", "公开目录页课程元数据已同步"),
             ("icourse163", "中国大学MOOC", icourse_status[0], icourse_status[1]),
             ("xuetangx", "学堂在线", "authorization_required", "课程详情和字幕数据需按平台授权接入"),
         ]
@@ -338,6 +308,6 @@ if __name__ == "__main__":
         print(f"已导入 {import_courses(args.courses)} 门课程元数据")
     else:
         icourse_rows, icourse_state, icourse_detail = scrape_icourse163()
-        rows = {row["id"]: row for row in scrape_open163() + scrape_study163() + icourse_rows}
+        rows = {row["id"]: row for row in scrape_open163() + icourse_rows}
         store(list(rows.values()), (icourse_state, icourse_detail))
         print(f"已同步 {len(rows)} 条真实公开课程元数据；未下载视频或字幕")

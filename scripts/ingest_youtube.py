@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -116,7 +117,7 @@ def video_details(video_ids):
     result = {}
     for i in range(0, len(video_ids), 50):
         batch = video_ids[i:i+50]
-        params = {"part": "snippet", "id": ",".join(batch), "key": key}
+        params = {"part": "snippet,statistics", "id": ",".join(batch), "key": key}
         data = get_json(f"{YT_API}/videos?{urllib.parse.urlencode(params)}")
         for item in data.get("items", []):
             vid = item["id"]
@@ -125,6 +126,7 @@ def video_details(video_ids):
                 "title": s.get("title", ""),
                 "channel": s.get("channelTitle", ""),
                 "category": s.get("categoryId", ""),
+                "statistics": item.get("statistics", {}),
             }
         time.sleep(0.3)
     return result
@@ -180,7 +182,7 @@ def yt_category(cat_id):
     return mapping.get(str(cat_id), "公开课")
 
 
-def store_video(db, video_id, title, channel, category):
+def store_video(db, video_id, title, channel, category, statistics=None):
     cid = course_id(video_id)
     url = f"https://www.youtube.com/watch?v={video_id}"
     now = datetime.now(timezone.utc).isoformat()
@@ -194,7 +196,36 @@ def store_video(db, video_id, title, channel, category):
         course_type=excluded.course_type,access_type=excluded.access_type,updated_at=excluded.updated_at""",
         (cid, "YouTube", title, channel, "", subject, subcategory, json.dumps(classics_tags(title), ensure_ascii=False), course_type_for(title),
          "free", url, url, "", now))
+    update_video_metrics(db, cid, statistics or {})
     return cid
+
+
+def update_video_metrics(db, cid, statistics):
+    def number(field):
+        value = statistics.get(field)
+        return int(value) if value is not None else None
+
+    db.execute("""UPDATE courses SET view_count=?,like_count=?,comment_count=?,metrics_checked_at=?
+        WHERE id=?""", (number("viewCount"), number("likeCount"), number("commentCount"),
+                         datetime.now(timezone.utc).isoformat(), cid))
+
+
+def refresh_stats(video_ids=None):
+    if video_ids is None:
+        with connect() as db:
+            rows = db.execute("SELECT id,url FROM courses WHERE platform='YouTube'").fetchall()
+        video_ids = []
+        for row in rows:
+            match = re.search(r"[?&]v=([A-Za-z0-9_-]{11})", row["url"])
+            if match:
+                video_ids.append(match.group(1))
+    details = video_details(video_ids)
+    updated = 0
+    with connect() as db:
+        for vid, info in details.items():
+            update_video_metrics(db, course_id(vid), info.get("statistics", {}))
+            updated += 1
+    return updated
 
 
 def store_subtitles(db, course_cid, video_id, transcript):
@@ -239,7 +270,7 @@ def ingest_video_ids(video_ids, verbose=True):
             title = info["title"]
             channel = info["channel"]
             category = yt_category(info["category"])
-            cid = store_video(db, vid, title, channel, category)
+            cid = store_video(db, vid, title, channel, category, info.get("statistics"))
             total_courses += 1
             if verbose:
                 print(f"  ✓ {vid}  {title[:40]}")
@@ -263,7 +294,13 @@ def main():
     parser.add_argument("--max", type=int, default=20, help="搜索最多抓取视频数（默认20）")
     parser.add_argument("--playlist", help="YouTube 播放列表 ID，如 PLxxxxxx")
     parser.add_argument("--video-ids", nargs="+", dest="video_ids", help="直接指定视频 ID 列表")
+    parser.add_argument("--refresh-stats", action="store_true", help="刷新目录中 YouTube 视频的播放/点赞/评论统计")
     args = parser.parse_args()
+
+    if args.refresh_stats:
+        count = refresh_stats()
+        print(f"已刷新 {count} 个 YouTube 视频的公开统计数据。")
+        return
 
     video_ids = []
     if args.video_ids:

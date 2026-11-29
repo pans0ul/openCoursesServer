@@ -50,7 +50,31 @@ python3 scripts/ingest_bilibili.py --bvids $(grep -v '^\s*#' courses_list.txt | 
 # 搜索关键词抓取
 python3 scripts/ingest_bilibili.py --search "机器学习 公开课" --max 20
 python3 scripts/ingest_bilibili.py --bvids BV1xxxx BV1yyyy   # 指定 BV 号
+
+# 刷新已收录视频的播放、点赞、评论数据
+python3 scripts/ingest_youtube.py --refresh-stats
+python3 scripts/ingest_bilibili.py --refresh-stats
 ```
+
+YouTube 公开统计数据需要至少每 30 天刷新一次；这些数据按单个视频展示，不跨视频汇总。课程星级只展示平台真实评分及其来源，不从播放量或点赞数推算。
+
+### 获准音频的 AI 字幕
+
+平台没有可用字幕时，可以对已获授权的本地音频文件进行 Whisper 转写。此流程不会下载视频或音频；生成的字幕会标记为 AI 转写并保留时间戳。YouTube 音视频不得未经 YouTube 书面批准下载或缓存，须使用创作者提供、明确授权或其他平台允许处理的音频。
+
+安装本地转写依赖并准备 `ffmpeg` 后，先从课程 API 获取课程 ID，再运行：
+
+```bash
+pip install openai-whisper
+python3 scripts/transcribe_audio.py \
+    --audio authorized_lecture.mp3 \
+    --course-id <课程ID> \
+    --video-id <原平台视频ID> \
+    --language zh \
+    --model small
+```
+
+只允许给已确认免费的课程导入转写字幕；收费或收费状态未知的课程会被拒绝。
 
 ---
 
@@ -190,7 +214,6 @@ POST /api/account/keys/<key-id>/revoke   撤销 key
 | B站公开课 | ✅ 已接入 | 需要 BILIBILI_SESSDATA，运行 `scripts/ingest_bilibili.py` |
 | YouTube | ✅ 已接入 | 需要 YOUTUBE_API_KEY，运行 `scripts/ingest_youtube.py` 或 `scripts/converters/youtube_to_jsonl.py` |
 | 网易公开课 | ✅ 元数据已接入 | 公开目录，无字幕 |
-| 网易云课堂 | ✅ 元数据已接入 | 公开目录，无字幕 |
 | 中国大学MOOC | ⚠️ 待授权 | 需平台分配 `ICOURSE_APP_ID` / `ICOURSE_APP_SECRET` |
 | 学堂在线 | ⚠️ 待授权 | 字幕需平台授权 |
 | Coursera / TED 等 | 🔧 手动导入 | 用 `scripts/converters/vtt_to_jsonl.py` 或 `scripts/converters/srt_to_jsonl.py` |

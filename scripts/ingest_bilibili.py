@@ -100,7 +100,7 @@ def check_auth(s):
 # ── 视频信息 ────────────────────────────────────────────────────────────────
 
 def video_info(s, bvid):
-    """返回 (title, owner, category, cover_url, pages[(cid, part_title)]) 或 None"""
+    """返回视频元数据、分P列表和公开统计，或 None。"""
     r = s.get(f"https://api.bilibili.com/x/web-interface/view?bvid={bvid}", timeout=20).json()
     if r.get("code") != 0:
         return None
@@ -108,7 +108,8 @@ def video_info(s, bvid):
     title = re.sub(r"<[^>]+>", "", v.get("title", "")).strip()
     cover_url = v.get("pic", "")
     pages = [(p["cid"], re.sub(r"<[^>]+>", "", p.get("part") or title)) for p in v.get("pages", [])]
-    return title, v.get("owner", {}).get("name", ""), v.get("tname", "公开课"), cover_url, pages
+    return (title, v.get("owner", {}).get("name", ""), v.get("tname", "公开课"),
+            cover_url, pages, v.get("stat", {}))
 
 
 # ── 字幕 ────────────────────────────────────────────────────────────────────
@@ -192,24 +193,54 @@ def make_course_id(bvid):
     return hashlib.sha256(("B站公开课|" + bvid).encode()).hexdigest()[:24]
 
 
-def store_video(db, bvid, title, owner, category, cover_url=""):
+def store_video(db, bvid, title, owner, category, cover_url="", statistics=None):
     cid = make_course_id(bvid)
     url = f"https://www.bilibili.com/video/{bvid}"
     now = datetime.now(timezone.utc).isoformat()
     subject, subcategory = classify_course(title)
     db.execute("""
         INSERT INTO courses(id,platform,title,teacher,institution,category,subcategory,tags,course_type,access_type,
-                            url,source_url,summary,cover_url,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                            url,source_url,summary,cover_url,updated_at,view_count,like_count,comment_count,
+                            favorite_count,metrics_checked_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         ON CONFLICT(id) DO UPDATE SET
             title=excluded.title, teacher=excluded.teacher,
             category=excluded.category, subcategory=excluded.subcategory,
             course_type=excluded.course_type, access_type=excluded.access_type,
             cover_url=excluded.cover_url,
-            updated_at=excluded.updated_at
+            updated_at=excluded.updated_at,view_count=excluded.view_count,like_count=excluded.like_count,
+            comment_count=excluded.comment_count,favorite_count=excluded.favorite_count,
+            metrics_checked_at=excluded.metrics_checked_at
     """, (cid, "B站公开课", title, owner, "", subject, subcategory, json.dumps(classics_tags(title), ensure_ascii=False), course_type_for(title),
-          "free", url, url, "", cover_url, now))
+          "free", url, url, "", cover_url, now,
+          (statistics or {}).get("view"), (statistics or {}).get("like"),
+          (statistics or {}).get("reply"), (statistics or {}).get("favorite"), now))
     return cid
+
+
+def refresh_stats(s):
+    with connect() as db:
+        rows = db.execute("SELECT url FROM courses WHERE platform='B站公开课'").fetchall()
+    bvids = list(dict.fromkeys(match.group(1) for row in rows
+                               if (match := re.search(r"/video/(BV[0-9A-Za-z]+)", row["url"]))))
+    updated = 0
+    with connect() as db:
+        for bvid in bvids:
+            try:
+                info = video_info(s, bvid)
+                if not info:
+                    continue
+                _title, _owner, _category, _cover_url, _pages, statistics = info
+                db.execute("""UPDATE courses SET view_count=?,like_count=?,comment_count=?,
+                    favorite_count=?,metrics_checked_at=? WHERE id=?""",
+                    ((statistics or {}).get("view"), (statistics or {}).get("like"),
+                     (statistics or {}).get("reply"), (statistics or {}).get("favorite"),
+                     datetime.now(timezone.utc).isoformat(), make_course_id(bvid)))
+                updated += 1
+                time.sleep(0.3)
+            except Exception as exc:
+                print(f"  统计刷新失败 {bvid}: {exc}")
+    return updated
 
 
 def store_subtitles(db, course_cid, bvid, page_cid, subs):
@@ -254,7 +285,7 @@ def export_bvids(s, bvids, output, verbose=True):
                 if not info:
                     print(f"  跳过 {bvid}：获取视频信息失败")
                     continue
-                title, owner, category, cover_url, pages = info
+                title, owner, category, cover_url, pages, _statistics = info
                 url = f"https://www.bilibili.com/video/{bvid}"
                 subject, subcategory = classify_course(title)
                 course = {"platform": "B站公开课", "title": title, "url": url,
@@ -313,8 +344,8 @@ def ingest_bvids(s, bvids, verbose=True):
                 if not info:
                     print(f"  跳过 {bvid}：获取视频信息失败")
                     continue
-                title, owner, category, cover_url, pages = info
-                course_cid = store_video(db, bvid, title, owner, category, cover_url)
+                title, owner, category, cover_url, pages, statistics = info
+                course_cid = store_video(db, bvid, title, owner, category, cover_url, statistics)
                 total_courses += 1
                 if verbose:
                     print(f"  ✓ {bvid}  {title[:45]}  ({len(pages)}P)")
@@ -355,6 +386,7 @@ def main():
     parser.add_argument("--bvids",   nargs="+", help="直接指定 BV 号列表")
     parser.add_argument("--series",  help="B站合集 media_id")
     parser.add_argument("--check-auth", action="store_true", help="检查登录态是否有效")
+    parser.add_argument("--refresh-stats", action="store_true", help="刷新目录中 B 站视频的公开统计")
     parser.add_argument("--export", metavar="FILE", help="只导出 JSONL 不写数据库（供贡献者使用）")
     args = parser.parse_args()
 
@@ -362,6 +394,10 @@ def main():
 
     if args.check_auth:
         check_auth(s)
+        return
+    if args.refresh_stats:
+        count = refresh_stats(s)
+        print(f"已刷新 {count} 个 B 站视频的公开统计数据。")
         return
 
     bvids = []

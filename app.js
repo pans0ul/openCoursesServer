@@ -5,13 +5,12 @@ const PLATFORMS = [
   {name:'B站公开课',  short:'Bilibili',mark:'B', color:'#fb7299', logo:'/logos/Bilibili-cover.jpg', url:'https://www.bilibili.com/',    desc:'B站公开课与大学课程'},
   {name:'YouTube',    short:'YouTube',mark:'▶', color:'#ff0000', logo:'/logos/youtube-logo-black-background-c0ox70fh7xg5rvli.jpg', url:'https://www.youtube.com/',     desc:'全球公开课与名校讲座'},
   {name:'网易公开课', short:'网易公开课',mark:'网',color:'#d9252b',logo:'/logos/netease-open-courses.png',url:'https://open.163.com/',desc:'名校课程与公开讲座'},
-  {name:'网易云课堂', short:'网易云课堂',mark:'云',color:'#2c7acb',logo:'/logos/netease-cloud-courses.png',url:'https://study.163.com/',desc:'在线课程与职业学习'},
   {name:'中国大学MOOC',short:'中国大学MOOC',mark:'大',color:'#e85b51', url:'https://www.icourse163.org/',  desc:'高校精品在线课程'},
   {name:'学堂在线',   short:'学堂',   mark:'堂',color:'#42a17c', url:'https://www.xuetangx.com/',    desc:'清华发起的慕课平台'},
 ];
 
 const EN = {
-  '果真首页':'GuozhenServer home','主导航':'Main navigation','发现课程':'Discover courses','字幕搜索':'Subtitle search','课程平台':'Course platforms',
+  '果真首页':'GuozhenServer home','主导航':'Main navigation','发现课程':'Discover courses','字幕搜索':'Subtitle search','课程平台':'Course platforms','关于':'About',
   '申请接入':'API access','登录 / 注册':'Sign in / Register','登录':'Sign in','注册':'Register','登录果真Server':'Sign in to GuozhenServer',
   '真实公开课数据开放平台':'Open Course Data Platform','好课不必到处找':'No more searching everywhere for great courses','一搜就能学。':'Find a course and start learning.',
   '搜索课程或字幕：线性代数、机器学习、梯度下降…':'Search courses or captions: linear algebra, machine learning…','搜索课程或字幕':'Search courses or captions',
@@ -71,7 +70,7 @@ const esc = s => String(s||'').replace(/[&<>"']/g,
   c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 const platformFor = name => PLATFORMS.find(p=>p.name===name) || PLATFORMS[0];
-const displayPlatform = name => language === 'en' ? ({'B站公开课':'Bilibili','中国大学MOOC':'China University MOOC','学堂在线':'XuetangX','网易公开课':'NetEase Open Course','网易云课堂':'NetEase Cloud Classroom'}[name] || name) : name;
+const displayPlatform = name => language === 'en' ? ({'B站公开课':'Bilibili','中国大学MOOC':'China University MOOC','学堂在线':'XuetangX','网易公开课':'NetEase Open Course'}[name] || name) : name;
 const displayTag = tag => language === 'en' ? ({'国学':'Chinese classics','儒家经典':'Confucian classics','佛学':'Buddhist studies','佛家典籍':'Buddhist scriptures','道家思想':'Daoist philosophy','道家经典':'Daoist classics','中国哲学':'Chinese philosophy'}[tag] || tag) : tag;
 
 function courseTags(raw) {
@@ -85,13 +84,28 @@ function courseTags(raw) {
 }
 
 function ratingMeta(course) {
-  if (course.rating_value == null || course.rating_scale == null) return '';
+  if (course.rating_value == null || course.rating_scale == null)
+    return `<p class="rating-meta rating-unavailable">${tx('暂无已核验的课程评分','No verified course rating yet')}</p>`;
   const score = Number(course.rating_value);
   const scale = Number(course.rating_scale);
   if (!Number.isFinite(score) || !Number.isFinite(scale) || scale <= 0) return '';
   const count = Number(course.rating_count || 0);
   const details = [course.rating_source, course.rating_checked_at ? `${tx('核查于','Checked on')} ${course.rating_checked_at.slice(0, 10)}` : ''].filter(Boolean).join(' · ');
   return `<p class="rating-meta"${details ? ` title="${esc(details)}"` : ''}>★ ${score.toFixed(1)} / ${scale}${count > 0 ? ` · ${count.toLocaleString()} ${tx('条评价','ratings')}` : ''}${course.rating_source ? ` · ${esc(course.rating_source)}` : ''}</p>`;
+}
+
+function courseMetrics(course) {
+  const labels = [
+    ['view_count', '播放', 'views'],
+    ['like_count', '点赞', 'likes'],
+    ['comment_count', '评论', 'comments'],
+  ];
+  const parts = labels.filter(([key]) => course[key] != null)
+    .map(([key, zh, en]) => `${Number(course[key]).toLocaleString()} ${tx(zh, en)}`);
+  if (!parts.length) return '';
+  const checked = course.metrics_checked_at
+    ? `${tx('统计更新于','Stats updated')} ${course.metrics_checked_at.slice(0, 10)}` : '';
+  return `<p class="course-metrics">${parts.join(' · ')}${checked ? ` <small>${esc(checked)}</small>` : ''}</p>`;
 }
 
 function toast(msg) {
@@ -167,6 +181,7 @@ function renderSubtitleHits(hits) {
             <p class="sub-text">${esc(h.text)}</p>
             <p class="sub-meta">
               <span class="sub-ptag" style="background:${p.color}22;color:${p.color}">${esc(displayPlatform(h.platform))}</span>
+              ${h.transcript_type === 'asr' ? `<span class="transcript-badge" title="${esc(h.transcript_model || '')}">${tx('AI 转写','AI transcript')}</span>` : ''}
               ${esc(h.course_title)}
             </p>
           </div>
@@ -243,9 +258,10 @@ function render() {
         <h3>${esc(c.title)}</h3>
         <p class="teacher">${esc([c.teacher,c.institution].filter(Boolean).join(' · ')||tx('来源平台公开课程','Public course from source platform'))}</p>
         ${ratingMeta(c)}
-        ${hit ? `<p class="teacher subtitle-excerpt">${tx('字幕命中：','Caption match: ')}${esc(hit[1])}</p>` : ''}
+        ${courseMetrics(c)}
+        ${hit ? `<p class="teacher subtitle-excerpt">${tx('字幕命中：','Caption match: ')}${esc(hit[1])}${hit[2] === 'asr' ? ` <span class="transcript-badge" title="${esc(hit[3] || '')}">${tx('AI 转写','AI transcript')}</span>` : ''}</p>` : ''}
         <div class="card-bottom">
-          <span class="subtitle-count"><span>▤</span>${(c.hits||[]).length ? (language === 'en' ? `${c.hits.length} caption matches` : `${c.hits.length} 条字幕命中`) : tx('字幕尚未接入','Captions not available')}</span>
+          <span class="subtitle-count"><span>▤</span>${Number(c.subtitle_segment_count||0) > 0 ? `${Number(c.subtitle_segment_count).toLocaleString()} ${tx('条字幕','captions')}${Number(c.asr_segment_count||0) > 0 ? ` · ${Number(c.asr_segment_count).toLocaleString()} ${tx('条 AI 转写','AI transcripts')}` : ''}` : tx('尚无已收录字幕','No captions indexed yet')}</span>
           <div class="card-actions">
             ${hit ? `<button class="timestamp-button"
               data-url="${esc(c.url)}" data-platform="${esc(c.platform)}"
@@ -584,7 +600,7 @@ document.querySelector('#langBtn').addEventListener('click', () => {
   if (currentUser) refreshAccount();
   render(); renderSources();
 });
-document.querySelector('#menuBtn').addEventListener('click', () => toast(tx('发现课程 · 字幕搜索 · 课程平台','Discover courses · Caption search · Platforms')));
+document.querySelector('#menuBtn').addEventListener('click', () => toast(tx('发现课程 · 字幕搜索 · 课程平台 · 关于','Discover courses · Caption search · Platforms · About')));
 
 document.addEventListener('keydown', e => {
   if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.querySelector('#searchInput').focus(); }

@@ -89,6 +89,11 @@ def connect():
             rating_count INTEGER,
             rating_source TEXT DEFAULT '',
             rating_checked_at TEXT DEFAULT '',
+            view_count INTEGER,
+            like_count INTEGER,
+            comment_count INTEGER,
+            favorite_count INTEGER,
+            metrics_checked_at TEXT DEFAULT '',
             url TEXT NOT NULL,
             source_url TEXT DEFAULT '',
             summary TEXT DEFAULT '',
@@ -105,6 +110,8 @@ def connect():
             start_ms INTEGER NOT NULL,
             end_ms INTEGER DEFAULT 0,
             source_url TEXT DEFAULT '',
+            transcript_type TEXT DEFAULT 'platform',
+            transcript_model TEXT DEFAULT '',
             FOREIGN KEY(course_id) REFERENCES courses(id)
         );
         CREATE INDEX IF NOT EXISTS subtitles_course ON subtitles(course_id,start_ms);
@@ -189,16 +196,33 @@ def connect():
         "rating_count": "INTEGER",
         "rating_source": "TEXT DEFAULT ''",
         "rating_checked_at": "TEXT DEFAULT ''",
+        "view_count": "INTEGER",
+        "like_count": "INTEGER",
+        "comment_count": "INTEGER",
+        "favorite_count": "INTEGER",
+        "metrics_checked_at": "TEXT DEFAULT ''",
     }
     for name, definition in migrations.items():
         if name not in cols:
             db.execute(f"ALTER TABLE courses ADD COLUMN {name} {definition}")
+    subtitle_cols = [r[1] for r in db.execute("PRAGMA table_info(subtitles)")]
+    if "transcript_type" not in subtitle_cols:
+        db.execute("ALTER TABLE subtitles ADD COLUMN transcript_type TEXT DEFAULT 'platform'")
+    if "transcript_model" not in subtitle_cols:
+        db.execute("ALTER TABLE subtitles ADD COLUMN transcript_model TEXT DEFAULT ''")
     for row in db.execute("SELECT id,title,course_type FROM courses WHERE subcategory='' OR course_type=''").fetchall():
         category, subcategory = classify_course(row["title"])
         course_type = row["course_type"] or course_type_for(row["title"])
         db.execute("UPDATE courses SET category=?,subcategory=?,course_type=? WHERE id=?",
                    (category, subcategory, course_type, row["id"]))
     db.execute("UPDATE courses SET access_type='free' WHERE access_type='unknown' AND platform IN ('B站公开课','YouTube','网易公开课')")
+    removed_course_ids = [row[0] for row in db.execute("SELECT id FROM courses WHERE platform='网易云课堂'")]
+    if removed_course_ids:
+        placeholders = ",".join("?" for _ in removed_course_ids)
+        db.execute(f"DELETE FROM subtitle_search WHERE course_id IN ({placeholders})", removed_course_ids)
+        db.execute(f"DELETE FROM subtitles WHERE course_id IN ({placeholders})", removed_course_ids)
+        db.execute(f"DELETE FROM courses WHERE id IN ({placeholders})", removed_course_ids)
+    db.execute("DELETE FROM sources WHERE id='study163' OR label='网易云课堂'")
     db.execute("DELETE FROM sources WHERE id='icourses'")
     return db
 
@@ -326,16 +350,30 @@ def search(db, query="", category="", platform="", limit=200):
     sql += " ORDER BY c.updated_at DESC, c.title LIMIT ?"
     values.append(max(1, min(int(limit), 500)))
     rows = [dict(r) for r in db.execute(sql, values)]
+    if rows:
+        ids = [row["id"] for row in rows]
+        marks = ",".join("?" for _ in ids)
+        counts = db.execute(f"""SELECT course_id,count(*) AS total,
+            sum(CASE WHEN transcript_type='asr' THEN 1 ELSE 0 END) AS asr_total
+            FROM subtitles WHERE course_id IN ({marks}) GROUP BY course_id""", ids)
+        count_by_id = {r["course_id"]: (r["total"], r["asr_total"] or 0) for r in counts}
+        for row in rows:
+            row["subtitle_segment_count"], row["asr_segment_count"] = count_by_id.get(row["id"], (0, 0))
     for row in rows:
         row["hits"] = []
         if query and len(query) >= 3:
             try:
                 hits = db.execute(
-                    """SELECT text,start_ms FROM subtitle_search
-                       WHERE subtitle_search MATCH ? AND course_id=? LIMIT 4""",
+                    """SELECT subtitle_search.text,subtitle_search.start_ms,s.transcript_type,s.transcript_model
+                       FROM subtitle_search LEFT JOIN subtitles s
+                         ON s.course_id=subtitle_search.course_id AND s.video_id=subtitle_search.video_id
+                         AND s.start_ms=subtitle_search.start_ms AND s.end_ms=subtitle_search.end_ms
+                         AND s.text=subtitle_search.text
+                       WHERE subtitle_search MATCH ? AND subtitle_search.course_id=? LIMIT 4""",
                     (f'"{query.replace(chr(34), chr(34)*2)}"', row["id"])
                 ).fetchall()
-                row["hits"] = [[timestamp(h["start_ms"]), h["text"]] for h in hits]
+                row["hits"] = [[timestamp(h["start_ms"]), h["text"], h["transcript_type"] or "platform",
+                                h["transcript_model"] or ""] for h in hits]
             except sqlite3.OperationalError:
                 pass
     return rows
@@ -348,8 +386,10 @@ def search_subtitles(db, query, limit=100):
         try:
             rows = db.execute(
                 """SELECT c.title AS course_title, c.platform, c.url AS course_url,
-                          c.cover_url, f.video_id, f.text, f.start_ms, f.end_ms
+                          c.cover_url, f.video_id, f.text, f.start_ms, f.end_ms,s.transcript_type,s.transcript_model
                    FROM subtitle_search f
+                   JOIN subtitles s ON s.course_id=f.course_id AND s.video_id=f.video_id
+                       AND s.start_ms=f.start_ms AND s.end_ms=f.end_ms AND s.text=f.text
                    JOIN courses c ON c.id=f.course_id
                    WHERE c.access_type='free' AND subtitle_search MATCH ? ORDER BY c.title LIMIT ?""",
                 (f'"{query.replace(chr(34), chr(34)*2)}"', max(1, min(int(limit), 500)))
@@ -359,7 +399,7 @@ def search_subtitles(db, query, limit=100):
     else:
         rows = db.execute(
             """SELECT c.title AS course_title, c.platform, c.url AS course_url,
-                      c.cover_url, s.video_id, s.text, s.start_ms, s.end_ms
+                      c.cover_url, s.video_id, s.text, s.start_ms, s.end_ms,s.transcript_type,s.transcript_model
                FROM subtitles s JOIN courses c ON c.id=s.course_id
                WHERE c.access_type='free' AND instr(s.text,?)>0 ORDER BY c.title LIMIT ?""",
             (query, max(1, min(int(limit), 500)))
