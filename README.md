@@ -27,12 +27,13 @@ python3 scripts/server.py
 
 ## 配置说明
 
-复制 `.env.example` 为 `.env`，填入以下两个值：
+复制 `.env.example` 为 `.env`，填入以下值：
 
 | 变量 | 用途 | 获取方式 |
 |------|------|---------|
 | `BILIBILI_SESSDATA` | B站登录态，用于获取字幕 | 浏览器登录 bilibili.com → F12 → Application → Cookies → 复制 `SESSDATA` 的值 |
 | `YOUTUBE_API_KEY` | YouTube 搜索和播放列表 | [console.cloud.google.com](https://console.cloud.google.com) → 启用 YouTube Data API v3 → 创建 API 密钥 |
+| `OPENROUTER_API_KEY` | Agent 问答（可选） | [openrouter.ai](https://openrouter.ai) → 创建 API Key；未配置时 Agent 只返回提示 |
 
 > `.env` 已在 `.gitignore` 中，不会被提交。
 
@@ -188,6 +189,7 @@ python3 scripts/ingest.py --courses course_metadata.jsonl
 | `GET /api/health` | 课程数、字幕数、来源状态 |
 | `GET /api/search?q=关键词&category=计算机` | 课程搜索 |
 | `GET /api/search_subtitles?q=关键词&limit=20` | 字幕全文搜索，返回时间戳 |
+| `POST /api/agent` | Agent 问答：检索站内课程与字幕后由 LLM 回答，返回课程与字幕引用 |
 | `GET /api/taxonomy` | 一级和二级学科目录 |
 | `GET /api/coverage` | 按学科统计免费课程、可检索字幕课程和有评分课程数量 |
 

@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta name="theme-color" content="#ffffff"/>
+  <title>账户管理 · 果真Server</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" type="image/svg+xml" href="/logos/favicon-zh.svg?v=20261129"/>
+  <link rel="stylesheet" href="styles.css"/>
+  <style>
+    /* DESIGN.md tokens（Miro 规范）：颜色 / 圆角 / 阴影 / 字号层级 */
+    :root{
+      /* 复用 styles.css 已有的 --miro-* 变量作为单一来源 */
+      --ink:var(--miro-ink,#1c1c1e);--charcoal:#2c2c34;--slate:#555a6a;--steel:var(--miro-muted,#6b6f7e);
+      --stone:#8e91a0;--muted:#a5a8b5;
+      --canvas:#ffffff;--on-dark:#ffffff;--surface:var(--miro-surface,#f7f8fa);--surface-soft:#fafbfc;
+      --surface-yellow:#fff8e0;
+      --yellow:var(--miro-yellow,#ffd02f);--yellow-light:#fff4c4;--yellow-dark:#746019;
+      --blue:#4262ff;--coral-light:#ffc6c6;--coral-dark:#600000;--success:#00b473;
+      --hairline:var(--miro-hairline,#e0e2e8);--hairline-soft:#eef0f3;--hairline-strong:#c7cad5;
+      --r-xs:4px;--r-sm:6px;--r-md:8px;--r-lg:12px;--r-xl:16px;--r-full:9999px;
+      --shadow-4:0 16px 48px -8px rgba(5,0,56,.12);
+    }
+    body{background:var(--canvas);color:var(--ink);display:flex;flex-direction:column;min-height:100vh}
+    [hidden]{display:none!important}
+    .brand-logo{width:36px;height:36px;display:block;border-radius:10px;flex:none}
+    footer .brand-logo{width:30px;height:30px}
+    .brand>span{white-space:nowrap}
+
+    /* 布局：与首页一致的 1200px 容器 */
+    header.topbar,footer{flex:none}
+    .acct-shell{flex:1 0 auto;width:100%;max-width:1200px;margin:0 auto;padding:40px 24px 64px;
+      display:grid;grid-template-columns:220px 1fr;align-content:start;gap:32px}
+    .acct-side{position:sticky;top:92px;align-self:start;display:flex;flex-direction:column;gap:8px}
+    .acct-main{min-width:0}
+
+    /* pill-tab：侧栏与时间范围切换 */
+    .side-btn{background:var(--canvas);border:1px solid var(--hairline);border-radius:var(--r-full);
+      padding:11px 18px;font-size:14px;font-weight:500;line-height:1.3;color:var(--steel);text-align:left}
+    .side-btn:hover{color:var(--ink);border-color:var(--hairline-strong)}
+    .side-btn.active{background:var(--ink);border-color:var(--ink);color:var(--on-dark)}
+
+    .acct-user{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--steel)}
+    .acct-user .avatar{width:28px;height:28px;border-radius:var(--r-full);background:var(--yellow);
+      color:var(--ink);display:grid;place-items:center;font-weight:600;font-size:12px}
+
+    /* 页面标题：heading-2 / heading-5 */
+    .pane-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:32px;flex-wrap:wrap}
+    .pane-head h1{font-size:36px;font-weight:500;line-height:1.2;letter-spacing:-.5px;margin:0 0 8px;color:var(--ink)}
+    .pane-head p{margin:0;font-size:13px;line-height:1.6;color:var(--steel);max-width:640px}
+
+    /* 按钮：全部胶囊，primary 为黑底白字 */
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:12px 24px;
+      border-radius:var(--r-full);border:1px solid var(--hairline-strong);background:var(--canvas);
+      color:var(--ink);font-size:14px;font-weight:500;line-height:1.3;text-decoration:none;cursor:pointer}
+    .btn:hover{border-color:var(--ink)}
+    .btn-dark{background:var(--ink);border-color:var(--ink);color:var(--on-dark)}
+    .btn-dark:hover{background:var(--charcoal);border-color:var(--charcoal)}
+    .btn-danger{color:var(--coral-dark);border-color:var(--coral-light)}
+    .btn-danger:hover{background:var(--coral-light);border-color:var(--coral-light)}
+    .btn-sm{min-height:38px;padding:8px 16px;font-size:13px}
+    .btn:disabled{background:var(--hairline);border-color:var(--hairline);color:var(--muted);cursor:not-allowed}
+
+    /* card-base */
+    .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:24px}
+    .stat-card{border:1px solid var(--hairline-soft);border-radius:var(--r-xl);padding:24px;background:var(--canvas)}
+    .stat-card span{font-size:13px;color:var(--steel)}
+    .stat-card strong{display:block;font-size:36px;font-weight:500;line-height:1.2;letter-spacing:-.5px;
+      margin:8px 0 4px;white-space:nowrap}
+    .stat-card small{font-size:12px;color:var(--stone)}
+    .bar{height:6px;border-radius:var(--r-full);background:var(--hairline-soft);overflow:hidden;margin:10px 0 6px}
+    .bar i{display:block;height:100%;background:var(--ink);width:0;border-radius:var(--r-full)}
+    .panel{border:1px solid var(--hairline-soft);border-radius:var(--r-xl);padding:24px;margin-bottom:20px;background:var(--canvas)}
+    .panel h2{font-size:18px;font-weight:500;line-height:1.4;margin:0 0 12px;color:var(--ink)}
+    .panel h3{font-size:14px;font-weight:500;line-height:1.4;margin:0}
+    .panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+    .panel-head h2,.panel-head h3{margin:0}
+    .panel-head .hint{margin:0}
+    .panel-head.spaced{margin-top:20px}
+    .gate-logo{width:44px;height:44px;border-radius:12px}
+    .hint{font-size:13px;line-height:1.6;color:var(--stone);margin:12px 0 0}
+    .kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px;margin:0}
+    .kv dt{font-size:12px;font-weight:500;color:var(--stone);margin-bottom:4px}
+    .kv dd{margin:0;font-size:14px;color:var(--ink);line-height:1.5}
+    .steps,.bullets{margin:0;padding-left:20px;font-size:14px;line-height:1.8;color:var(--slate)}
+    .steps li,.bullets li{margin:2px 0}
+
+    /* comparison-table：圆角容器 + 细分割线 */
+    .table-wrap{overflow:auto;border:1px solid var(--hairline);border-radius:var(--r-lg);background:var(--canvas)}
+    table.data-table{width:100%;border-collapse:collapse;font-size:14px;min-width:800px}
+    .data-table th{text-align:left;font-size:11px;font-weight:600;letter-spacing:.5px;text-transform:uppercase;
+      color:var(--stone);background:var(--surface);padding:14px 20px;border-bottom:1px solid var(--hairline);white-space:nowrap}
+    .data-table td{padding:16px 20px;border-bottom:1px solid var(--hairline-soft);vertical-align:middle;color:var(--ink)}
+    .data-table tr:last-child td{border-bottom:0}
+    .table-wrap .table-empty{padding:22px 20px;margin:0;text-align:center;border-top:1px solid var(--hairline-soft)}
+    .data-table code{font-size:13px;color:var(--slate)}
+
+    /* badge：一律胶囊 */
+    .badge{display:inline-flex;align-items:center;padding:4px 10px;border-radius:var(--r-full);
+      font-size:13px;font-weight:600;line-height:1.4;background:var(--surface);color:var(--steel)}
+    .badge.on{background:var(--success);color:var(--on-dark)}
+    .badge.off{background:var(--coral-light);color:var(--coral-dark)}
+
+    .copy-row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--hairline);
+      border-radius:var(--r-md);padding:10px 16px;margin-bottom:20px}
+    .copy-row code{flex:1;font-size:13px;color:var(--slate);overflow:auto;white-space:nowrap}
+    pre#clientConfig{background:var(--ink);color:var(--on-dark);border-radius:var(--r-lg);padding:20px;
+      font-size:13px;line-height:1.6;overflow:auto;margin:12px 0 0}
+    .tool-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .tool-list li{border:1px solid var(--hairline-soft);border-radius:var(--r-lg);padding:16px;background:var(--canvas)}
+    .tool-list strong{display:block;font-size:13px;font-weight:600;margin-bottom:4px}
+    .tool-list small{font-size:13px;line-height:1.6;color:var(--steel)}
+
+    /* toggle-monthly-yearly：时间范围切换 */
+    .range-tabs{display:flex;gap:4px;background:var(--surface);border-radius:var(--r-full);padding:4px}
+    .range-tabs button{border:0;background:none;border-radius:var(--r-full);padding:9px 18px;
+      font-size:13px;font-weight:500;color:var(--steel)}
+    .range-tabs button.active{background:var(--ink);color:var(--on-dark)}
+
+    .bars{display:flex;align-items:flex-end;gap:8px;height:160px;padding-top:12px}
+    .bar-col{flex:1 1 0;max-width:26px;min-width:6px;height:100%;display:flex;flex-direction:column;
+      justify-content:flex-end;align-items:center;gap:6px}
+    .bar-col i{width:100%;display:block;min-height:2px;background:var(--hairline-strong);border-radius:var(--r-xs) var(--r-xs) 0 0}
+    .bar-col i.mcp{background:var(--ink)}
+    .bar-col span{font-size:12px;color:var(--stone);white-space:nowrap}
+
+    .key-reveal{border:1px solid var(--yellow-light);background:var(--surface-yellow);
+      border-radius:var(--r-xl);padding:20px;margin-bottom:20px}
+    .key-reveal p{margin:0 0 10px;font-size:13px;line-height:1.6;color:var(--yellow-dark)}
+    .key-reveal .secret{display:flex;align-items:center;gap:12px}
+    .key-reveal code{flex:1;font-size:13px;word-break:break-all;background:var(--canvas);
+      border:1px solid var(--yellow-light);border-radius:var(--r-md);padding:10px 12px;color:var(--ink)}
+
+    /* 登录卡片：text-input + card */
+    .acct-gate{grid-column:1/-1;display:grid;place-items:center;padding:56px 0 72px}
+    .gate-card{width:min(400px,100%);background:var(--canvas);border:1px solid var(--hairline-soft);
+      border-radius:var(--r-xl);padding:32px;text-align:center}
+    .gate-card h1{font-size:28px;font-weight:500;line-height:1.25;margin:16px 0 8px}
+    .gate-card p{font-size:13px;line-height:1.6;color:var(--steel);margin:0 0 20px}
+    .gate-tabs{display:flex;background:var(--surface);border-radius:var(--r-full);padding:4px;margin-bottom:16px}
+    .gate-tabs button{flex:1;border:0;background:none;border-radius:var(--r-full);padding:9px;font-size:14px;font-weight:500;color:var(--steel)}
+    .gate-tabs button.active{background:var(--ink);color:var(--on-dark)}
+    .gate-card input{width:100%;height:44px;border:1px solid var(--hairline-strong);border-radius:var(--r-md);
+      padding:0 16px;font-size:14px;color:var(--ink);background:var(--canvas);margin-bottom:12px}
+    .gate-card input:focus{outline:none;border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+    .gate-card .btn{width:100%;margin-top:4px}
+
+    /* 弹窗：elevation 4 */
+    .acct-modal{position:fixed;inset:0;background:rgba(28,28,30,.45);z-index:60;display:grid;place-items:center;padding:20px}
+    .acct-modal[hidden]{display:none}
+    .acct-modal-box{width:min(560px,100%);max-height:86vh;overflow:auto;background:var(--canvas);
+      border-radius:var(--r-xl);padding:24px;box-shadow:var(--shadow-4)}
+    .acct-modal-box h3{font-size:22px;font-weight:500;line-height:1.3;margin:0 0 8px}
+    .acct-modal-box>p{margin:0 0 16px;font-size:13px;line-height:1.6;color:var(--steel)}
+    .caps-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 20px}
+    .caps-list label{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--hairline);
+      border-radius:var(--r-lg);padding:12px;font-size:13px;background:var(--canvas)}
+    .caps-list label:has(input:checked){border-color:var(--ink);background:var(--surface)}
+    .caps-list input{margin-top:3px;accent-color:var(--ink)}
+    .caps-list small{display:block;margin-top:2px;font-size:12px;line-height:1.5;color:var(--stone)}
+    .acct-modal-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+    .acct-input{width:100%;height:44px;border:1px solid var(--hairline-strong);border-radius:var(--r-md);
+      padding:0 16px;font-size:14px;color:var(--ink);background:var(--canvas);margin-bottom:6px}
+    .acct-input:focus{outline:none;border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
+    .acct-error{margin:0 0 12px;min-height:16px;font-size:12px;line-height:1.4;color:var(--coral-dark)}
+
+    .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,12px);z-index:80;opacity:0;pointer-events:none;
+      background:var(--ink);color:var(--on-dark);border-radius:var(--r-md);padding:12px 16px;font-size:13px;
+      transition:opacity .18s ease,transform .18s ease}
+    .toast.show{opacity:1;transform:translate(-50%,0)}
+    .empty{padding:28px 0;text-align:center;font-size:13px;color:var(--stone)}
+
+    @media(max-width:1024px){
+      .acct-shell{grid-template-columns:1fr;gap:20px}
+      .acct-side{position:static;flex-direction:row;overflow:auto;padding-bottom:4px;scrollbar-width:none}
+      .acct-side::-webkit-scrollbar{display:none}
+      .side-btn{white-space:nowrap}
+      .stat-grid{grid-template-columns:1fr 1fr}
+    }
+    @media(max-width:620px){
+      .acct-shell{padding:24px 16px 56px}
+      .acct-user #topEmail,.top-actions .apply-open-btn{display:none}
+      .stat-card{padding:16px}
+      .stat-card strong{font-size:24px;letter-spacing:-.3px}
+      .pane-head h1{font-size:28px}
+      .stat-grid{grid-template-columns:1fr 1fr}
+      .kv{grid-template-columns:1fr}
+      .tool-list,.caps-list{grid-template-columns:1fr}
+      .panel{padding:20px}
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="果真首页">
+      <img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span>
+    </a>
+    <nav class="main-nav" aria-label="主导航">
+      <a href="/">发现课程</a>
+      <a href="/#how">字幕搜索</a>
+      <a href="/#sources">课程平台</a>
+      <a href="/about">关于</a>
+    </nav>
+    <div class="top-actions">
+      <span class="acct-user" id="topUser" hidden>
+        <span class="avatar" id="topAvatar">G</span>
+        <span id="topEmail"></span>
+      </span>
+      <a class="apply-open-btn" href="/">返回首页</a>
+      <button class="login-button" id="topLogout" type="button" hidden>退出登录</button>
+    </div>
+  </header>
+
+  <main class="acct-shell">
+    <!-- 未登录 -->
+    <section class="acct-gate" id="authGate" hidden>
+      <form class="gate-card" id="authForm">
+        <img src="/logos/guozhen.svg?v=20261129" alt="果真Server logo" class="gate-logo" width="44" height="44"/>
+        <h1>登录账户</h1>
+        <p>登录后管理 API Key、查看使用统计与开通果真MCP。</p>
+        <div class="gate-tabs">
+          <button type="button" class="active" data-mode="login">登录</button>
+          <button type="button" data-mode="register">注册</button>
+        </div>
+        <input id="authName" placeholder="昵称" autocomplete="nickname" hidden/>
+        <input id="authEmail" type="email" placeholder="邮箱" autocomplete="email" required/>
+        <input id="authPassword" type="password" placeholder="密码（至少 8 位）" autocomplete="current-password" required/>
+        <button class="btn btn-dark" id="authSubmit" type="submit">登录</button>
+      </form>
+    </section>
+
+    <!-- 已登录 -->
+    <aside class="acct-side" id="acctSide" hidden>
+      <button class="side-btn active" data-pane="overview">概览</button>
+      <button class="side-btn" data-pane="keys">API Key 管理</button>
+      <button class="side-btn" data-pane="usage">使用统计</button>
+      <button class="side-btn" data-pane="mcp">果真MCP</button>
+    </aside>
+
+    <section class="acct-main" id="acctMain" hidden>
+      <!-- 概览 -->
+      <div class="acct-pane" data-pane="overview">
+        <div class="pane-head">
+          <div>
+            <h1>概览</h1>
+            <p>账户信息、本月用量与 MCP 接入状态一览。</p>
+          </div>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-card">
+            <span>本月调用</span><strong id="ovUsed">0 / 0</strong>
+            <div class="bar"><i id="ovBar"></i></div><small id="ovReset">—</small>
+          </div>
+          <div class="stat-card"><span>有效 API Key</span><strong id="ovKeys">0</strong><small>最多 10 个</small></div>
+          <div class="stat-card"><span>已开通 MCP 能力</span><strong id="ovCaps">0 / 8</strong><small>按 Key 独立开通</small></div>
+          <div class="stat-card"><span>近 7 天调用</span><strong id="ovWeek">0</strong><small>API + MCP 工具调用</small></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>账户信息</h2></div>
+          <dl class="kv">
+            <div><dt>昵称</dt><dd id="ovName">—</dd></div>
+            <div><dt>登录邮箱</dt><dd id="ovEmail">—</dd></div>
+            <div><dt>注册时间</dt><dd id="ovCreated">—</dd></div>
+            <div><dt>额度重置</dt><dd id="ovResetAt">—</dd></div>
+            <div><dt>月度额度</dt><dd id="ovQuotaRule">—</dd></div>
+          </dl>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>快速开始</h2></div>
+          <ol class="steps">
+            <li>在「API Key 管理」创建一个 Key，并立即复制保存。</li>
+            <li>在该 Key 的「MCP 开通状态」里至少开通一个能力。</li>
+            <li>到「果真MCP」复制客户端配置，粘贴到你的 Agent 客户端。</li>
+          </ol>
+          <p class="hint">MCP 权限与 REST API 权限互相独立：开通 MCP 不影响 API 调用。</p>
+        </div>
+      </div>
+
+      <!-- API Key 管理 -->
+      <div class="acct-pane" data-pane="keys" hidden>
+        <div class="pane-head">
+          <div>
+            <h1>API Key 管理</h1>
+            <p>Key 用于 REST API 与果真MCP；MCP 能力需单独开通。QPS 为该 Key 每个接口的每秒上限，本月调用额度按账户共享。</p>
+          </div>
+          <button class="btn btn-dark" id="createKeyBtn" type="button">创建 API Key</button>
+        </div>
+        <div class="key-reveal" id="keyReveal" hidden>
+          <p>请立即复制，关闭后无法再次查看完整 Key。</p>
+          <div class="secret"><code id="keyRevealValue"></code><button class="btn btn-sm" id="copyNewKey" type="button">复制</button></div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr>
+              <th>名称</th><th>前缀</th><th>本月调用</th><th>QPS</th><th>MCP 开通状态</th><th>创建时间</th><th>操作</th>
+            </tr></thead>
+            <tbody id="keyTableBody"></tbody>
+          </table>
+          <p class="hint table-empty" id="keyEmptyHint" hidden>还没有 API Key，点击右上角「创建 API Key」开始。</p>
+        </div>
+      </div>
+
+      <!-- 使用统计 -->
+      <div class="acct-pane" data-pane="usage" hidden>
+        <div class="pane-head">
+          <div>
+            <h1>使用统计</h1>
+            <p>按调用类型与能力统计；时间按 UTC 自然日聚合。</p>
+          </div>
+          <div class="range-tabs" id="rangeTabs">
+            <button type="button" data-days="7">近 7 天</button>
+            <button type="button" data-days="30" class="active">近 30 天</button>
+          </div>
+        </div>
+        <div class="stat-grid">
+          <div class="stat-card"><span>API 调用</span><strong id="stApi">0</strong><small>REST 接口</small></div>
+          <div class="stat-card"><span>MCP 调用</span><strong id="stMcp">0</strong><small>工具调用次数</small></div>
+          <div class="stat-card"><span>协议请求</span><strong id="stProto">0</strong><small>不计入能力用量</small></div>
+          <div class="stat-card"><span>合计</span><strong id="stAll">0</strong><small>含协议请求</small></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>按能力</h2><small id="usageRange" class="hint"></small></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>类型</th><th>能力 / 接口</th><th>调用次数</th></tr></thead>
+              <tbody id="capTableBody"></tbody>
+            </table>
+          </div>
+          <p class="hint" id="capEmptyHint" hidden>所选时间范围内还没有调用记录。</p>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>按天</h2><small class="hint">深色为 MCP 调用，浅灰为 API 调用</small></div>
+          <div class="bars" id="dailyChart"></div>
+        </div>
+        <p class="hint">建立会话、获取工具列表等协议请求不调用底层能力，不计入能力用量。</p>
+      </div>
+
+      <!-- 果真MCP -->
+      <div class="acct-pane" data-pane="mcp" hidden>
+        <div class="pane-head">
+          <div>
+            <h1>果真MCP</h1>
+            <p>以 MCP Server（Streamable HTTP）形式开放公开课能力，大模型与 Agent 可直接把能力当作工具调用。</p>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><h2>MCP 服务地址</h2></div>
+          <div class="copy-row">
+            <code id="mcpEndpoint">—</code>
+            <button class="btn btn-sm" data-copy-target="mcpEndpoint" type="button">复制</button>
+          </div>
+          <dl class="kv">
+            <div><dt>传输协议</dt><dd>Streamable HTTP（JSON-RPC 2.0）</dd></div>
+            <div><dt>建议超时</dt><dd>60s</dd></div>
+            <div><dt>鉴权</dt><dd>请求头 <code>x-api-key</code>，与其他能力共用同一个 Key</dd></div>
+            <div><dt>工具发现</dt><dd>客户端连接后自动获取（<code>tools/list</code>）</dd></div>
+          </dl>
+          <p class="hint">可用工具由客户端连接后自动获取，无需手动配置；只会返回该 Key 已开通的能力。</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>可用工具（8 个）</h2></div>
+          <ul class="tool-list" id="toolList"></ul>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>快速开始</h2></div>
+          <ol class="steps">
+            <li>在「API Key 管理」的「MCP 开通状态」列中，为所用 Key 开通需要的能力（至少一个）；MCP 权限与 API 权限互相独立。</li>
+            <li>复制下方「客户端配置」，粘贴到客户端的 MCP 设置中（或手动添加远程 MCP Server：地址填上方服务地址，请求头加 <code>x-api-key</code>）。</li>
+            <li>客户端连接成功后会自动列出工具，对话中由模型按需调用。</li>
+          </ol>
+          <div class="panel-head spaced">
+            <h3>客户端配置</h3>
+            <button class="btn btn-sm" data-copy-target="clientConfig" type="button">复制</button>
+          </div>
+          <pre id="clientConfig">—</pre>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>调用计数</h2></div>
+          <ul class="bullets">
+            <li>每次调用工具时，平台会以同一个 Key 执行对应的底层能力，计 1 次，在「使用统计」中记为该能力的「MCP 调用」。</li>
+            <li>8 个能力工具调用次数之和，就是果真MCP 的总用量。</li>
+            <li>建立会话、获取工具列表等协议请求不调用底层能力，不计入能力用量，在「使用统计」底部单独提示次数。</li>
+            <li>建议复用会话：建立一次会话后连续调用工具，可减少协议请求。</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>限流</h2></div>
+          <ul class="bullets">
+            <li>QPS：按 Key 在每个接口/工具上分别限制，各 Key 的上限见「API Key 管理」中的 QPS 列。</li>
+            <li>超出后返回 HTTP 429，等待 1 秒后重试。</li>
+            <li>建议复用会话：建立一次会话后连续调用工具，不要每次调用都重新 initialize，可显著减少请求次数和触发限流的概率。</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head"><h2>常见错误</h2></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>返回</th><th>原因</th></tr></thead>
+              <tbody>
+                <tr><td><code>401 unauthorized</code></td><td>缺少 <code>x-api-key</code> 或 Key 无效/已撤销</td></tr>
+                <tr><td><code>403 forbidden</code></td><td>Key 没有开通任何 MCP 能力，或调用的工具未开通 / Key 已停用</td></tr>
+                <tr><td><code>429</code></td><td>超过 QPS 上限，或该 Key 本月调用额度已用完</td></tr>
+                <tr><td>工具返回执行失败</td><td>工具参数不符合要求，可在对话中补充更明确的条件后重试</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 创建 API Key：极简命名弹窗 -->
+  <div class="acct-modal" id="keyNameModal" hidden>
+    <form class="acct-modal-box" id="keyNameForm">
+      <h3>创建 API Key</h3>
+      <p>给这个 Key 起个名字，方便区分用途（如「生产环境」「本地调试」）。</p>
+      <input class="acct-input" id="keyNameInput" maxlength="80" placeholder="例如：生产环境" autocomplete="off"/>
+      <p class="acct-error" id="keyNameError"></p>
+      <div class="acct-modal-actions">
+        <button class="btn btn-sm" id="keyNameCancel" type="button">取消</button>
+        <button class="btn btn-dark btn-sm" id="keyNameSubmit" type="submit">创建</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- 开通 MCP 能力弹窗 -->
+  <div class="acct-modal" id="capsModal" hidden>
+    <div class="acct-modal-box">
+      <h3>开通 MCP 能力</h3>
+      <p>Key：<strong id="capsKeyName">—</strong>。MCP 权限与 API 权限互相独立，未开通任何能力时 MCP 请求返回 403。</p>
+      <div class="caps-list" id="capsList"></div>
+      <div class="acct-modal-actions">
+        <button class="btn btn-sm" id="capsAll" type="button">全选</button>
+        <button class="btn btn-sm" id="capsNone" type="button">清空</button>
+        <button class="btn btn-sm" id="capsCancel" type="button">取消</button>
+        <button class="btn btn-dark btn-sm" id="capsSave" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <a class="brand footer-brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span></a>
+    <span>真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
+    <span>© 2026 果真Server</span>
+  </footer>
+
+  <div class="toast" id="toast" role="status"></div>
+  <script src="account.js"></script>
+</body>
+</html>

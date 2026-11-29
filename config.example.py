@@ -15,7 +15,13 @@ PORT = int(os.environ.get("OPENCOURSESSERVER_PORT", "8000"))
 BILIBILI_SESSDATA = os.environ.get("BILIBILI_SESSDATA", "")
 YOUTUBE_API_KEY   = os.environ.get("YOUTUBE_API_KEY", "")
 
-# LLM — 填入至少一个
+# LLM — 填入至少一个；配置了 OpenRouter 时优先使用 OpenRouter
+OPENROUTER_API_KEY   = os.environ.get("OPENROUTER_API_KEY", "")   # sk-or-v1-...
+OPENROUTER_BASE_URL  = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+OPENROUTER_MODEL     = os.environ.get("OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free")
+OPENROUTER_PROVIDER  = os.environ.get("OPENROUTER_PROVIDER", "baidu")
+OPENROUTER_REASONING = os.environ.get("OPENROUTER_REASONING", "1") not in ("0", "false", "False")
+
 OPENAI_API_KEY    = os.environ.get("OPENAI_API_KEY", "")        # sk-...
 OPENAI_BASE_URL   = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
 OPENAI_MODEL      = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
@@ -36,6 +42,20 @@ LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "auto")
 
 PLAN_FREE_PERSONAL   = 1_000
 PLAN_FREE_ENTERPRISE = 10_000
+
+# SMTP 邮件（申请接入的通知）
+SMTP_HOST          = os.environ.get("SMTP_HOST", "")            # 如 smtp.qq.com
+SMTP_PORT          = int(os.environ.get("SMTP_PORT", "465"))     # 465=SSL，587=STARTTLS
+SMTP_USER          = os.environ.get("SMTP_USER", "")
+SMTP_PASSWORD      = os.environ.get("SMTP_PASSWORD", "")
+SMTP_FROM          = os.environ.get("SMTP_FROM", "") or SMTP_USER
+SMTP_USE_SSL       = os.environ.get("SMTP_USE_SSL", "1") not in ("0", "false", "False")
+APPLY_NOTIFY_EMAIL = os.environ.get("APPLY_NOTIFY_EMAIL", "")   # 管理员收件邮箱
+
+# 新创建的 API Key 默认 QPS 上限（每 Key 每接口 1 秒窗口）
+API_KEY_QPS = int(os.environ.get("API_KEY_QPS", "2"))
+# 果真MCP 对外地址（留空则按请求 Host 自动推断）
+MCP_PUBLIC_URL = os.environ.get("MCP_PUBLIC_URL", "")
 
 ICOURSE_APP_ID     = os.environ.get("ICOURSE_APP_ID", "")
 ICOURSE_APP_SECRET = os.environ.get("ICOURSE_APP_SECRET", "")

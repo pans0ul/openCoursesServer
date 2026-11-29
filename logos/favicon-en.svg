@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="果真Server">
+  <title>果真Server</title>
+  <rect width="96" height="96" rx="24" fill="#ffd02f"/>
+  <g transform="translate(17.603 69.651) scale(0.06073 -0.06073)">
+    <path d="M152 803V383H439V323H54V214H351C266 138 142 72 23 37C50 12 86 -34 105 -63C225 -19 347 59 439 151V-90H566V156C659 66 781 -12 897 -57C915 -26 951 20 978 45C864 79 742 142 654 214H949V323H566V383H856V803ZM277 547H439V483H277ZM566 547H725V483H566ZM277 703H439V640H277ZM566 703H725V640H566Z" fill="#1c1c1e"/>
+  </g>
+</svg>

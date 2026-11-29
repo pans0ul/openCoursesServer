@@ -1,6 +1,8 @@
 __pycache__/
+.venv/
 data/
 *.py[cod]
 .env
 
 config.py
+*.swp

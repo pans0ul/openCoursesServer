@@ -77,7 +77,7 @@
 | 健康检查 | `GET /api/health` | 课程数、字幕数、LLM 状态 |
 | 课程搜索 | `GET /api/search` | 支持 q / category / platform / limit |
 | 字幕搜索 | `GET /api/search_subtitles` | 返回时间戳 + 跳转链接 |
-| Agent 问答 | `POST /api/agent` | LLM 结合检索结果回答 |
+| Agent 问答 | `POST /api/agent` | 检索站内课程与字幕后由 LLM 回答，附课程/字幕引用 |
 | 申请接入 | `POST /api/apply` | 个人/企业表单，存入数据库 |
 | 套餐列表 | `GET /api/plans` | 返回所有套餐配置 |
 | MCP manifest | `GET /mcp/manifest.json` | Model Context Protocol 工具描述 |
@@ -94,6 +94,7 @@
 
 | 提供商 | 配置变量 | 默认模型 |
 |--------|---------|---------|
+| OpenRouter | `OPENROUTER_API_KEY` | baidu/ernie-5.5-flash-preview:free |
 | OpenAI | `OPENAI_API_KEY` | gpt-4o-mini |
 | Anthropic Claude | `ANTHROPIC_API_KEY` | claude-3-5-haiku-20241022 |
 | Google Gemini | `GEMINI_API_KEY` | gemini-1.5-flash |
@@ -108,6 +109,7 @@
 
 - 课程卡片显示封面图，无封面用平台色块兜底
 - 搜索结果上方展示字幕命中区，含时间戳跳转按钮
+- 首页搜索框支持「搜索课程 / 问 Agent」双模式；Agent 回答引用站内课程与字幕，可一键切回搜索
 - B站 `?t=秒数`、YouTube `&t=秒s` 支持精确跳转
 - 悬浮 Agent 对话框（右下角），结合检索结果回答问题
 - 顶部「申请接入」按钮，个人/企业两种类型，4 个套餐
@@ -133,7 +135,7 @@
 ## 待办 / 下一步
 
 - [ ] 重新跑 `scripts/ingest_bilibili.py` 更新课程封面（`cover_url` 字段）
-- [ ] 在 `config.py` 填入 LLM Key，启用 Agent 问答
+- [x] 配置 OpenRouter（`.env` 中的 `OPENROUTER_API_KEY`），启用 Agent 问答
 - [ ] 继续抓更多学科的 B 站公开课字幕
 - [ ] 接入 YouTube 公开课字幕（`scripts/ingest_youtube.py`）
 - [ ] 部署到公网服务器

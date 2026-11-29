@@ -23,7 +23,8 @@ const EN = {
   '合作平台':'Platforms','好内容，来自好平台。':'Great courses come from great platforms.','我们负责发现，你在原站学习。↗':'We help you find courses; learn on the source site. ↗','保持好奇，继续向前。':'Stay curious. Keep learning.','从一门好课开始，发现新的可能。':'Discover new possibilities through a great course.','去发现课程':'Explore courses','课程内容及播放由原平台提供':'Course content and playback are provided by the original platforms',
   '登录后管理 API key、查看使用量和收藏课程。':'Manage API keys, usage, and saved courses after signing in.','昵称':'Display name','邮箱':'Email','密码（至少 8 位）':'Password (at least 8 characters)','退出登录':'Sign out','本月 API 使用量':'API usage this month','创建 API key':'Create API key','API keys':'API keys',
   '来源平台公开课程':'Public course from source platform','字幕尚未接入':'Captions not available','字幕命中：':'Caption match:','条字幕命中':'caption matches','字幕命中见上方。':'Caption matches are shown above.','点击跳转原平台':'Click to open the original platform','没有找到相关课程':'No related courses found','暂无课程':'No courses yet','换个关键词试试。':'Try a different keyword.','先运行同步命令获取课程。':'Run the catalog sync to add courses.','字幕命中：':'Caption matches','选择上方分类即可筛选课程':'Choose a subject above to filter courses','运行同步命令后会自动更新课程列表':'The course list updates after syncing the catalog','正在查询课程索引…':'Searching the course catalog…','索引服务暂不可用':'Catalog service is unavailable','课程索引服务未连接':'Course catalog is not connected','请先运行 python3 scripts/ingest_bilibili.py 同步课程，再启动 python3 scripts/server.py。':'Sync courses, then start the server.',
-  '登录':'Sign in','收藏':'Save course','前往课程':'Open course','已接入':'Connected','待平台授权':'Awaiting platform authorization','来源平台':'Source platform','申请接入果真':'Request API access','接入公开课索引，获取 API 访问权限':'Access the open course catalog API','个人开发者':'Individual','企业 / 机构':'Company / Institution','姓名 / 机构名称 *':'Name / Organization *','联系邮箱 *':'Contact email *','平台名称（如有）':'Platform name (optional)','你的名字或机构名':'Your name or organization','你的平台或产品名称':'Your platform or product name','平台或机构名称':'Your platform or organization','简要描述你希望如何使用本 API':'Briefly describe how you plan to use this API','API 接入端点（如有）':'API endpoint (optional)','用途描述':'Intended use','选择套餐':'Choose a plan','提交申请':'Submit request','申请已提交！':'Request submitted!','我们将在 1-3 个工作日内审核并通过邮件回复。':'We will review your request and reply by email within 1–3 business days.','申请编号':'Request ID','姓名和邮箱为必填项':'Name and email are required','提交失败':'Submission failed','网络错误，请稍后重试':'Network error. Please try again.','网络错误，请稍后重试。':'Network error. Please try again.','正在思考…':'Thinking…','果真助手':'Guozhen Assistant','你好！我是果真 AI 助手，可以帮你推荐课程、解答学习问题。试试问我：「推荐入门机器学习的课程」':'Hi! I’m the Guozhen assistant. Ask me to recommend courses or help with your studies.','发送':'Send','问我任何关于公开课的问题…':'Ask me anything about open courses…','打开菜单':'Open menu','搜索课程或字幕：线性代数、机器学习、梯度下降…':'Search courses or captions: linear algebra, machine learning…','关键方程 ax=λx，x 是特征向量':'The key equation is ax=λx, where x is an eigenvector','首先要找到特征值，找到特征向量':'First find the eigenvalues and eigenvectors','真实公开课数据开放平台 · 课程内容及播放由原平台提供':'Open Course Data Platform · Course content and playback are provided by the original platforms','，':','
+  '登录':'Sign in','收藏':'Save course','前往课程':'Open course','已接入':'Connected','待平台授权':'Awaiting platform authorization','来源平台':'Source platform','申请接入果真':'Request API access','接入公开课索引，获取 API 访问权限':'Access the open course catalog API','个人开发者':'Individual','企业 / 机构':'Company / Institution','姓名 / 机构名称 *':'Name / Organization *','联系邮箱 *':'Contact email *','平台名称（如有）':'Platform name (optional)','你的名字或机构名':'Your name or organization','你的平台或产品名称':'Your platform or product name','平台或机构名称':'Your platform or organization','简要描述你希望如何使用本 API':'Briefly describe how you plan to use this API','API 接入端点（如有）':'API endpoint (optional)','用途描述':'Intended use','选择套餐':'Choose a plan','提交申请':'Submit request','申请已提交！':'Request submitted!','我们将在 1-3 个工作日内审核并通过邮件回复。':'We will review your request and reply by email within 1–3 business days.','申请编号':'Request ID','姓名和邮箱为必填项':'Name and email are required','提交失败':'Submission failed','网络错误，请稍后重试':'Network error. Please try again.','网络错误，请稍后重试。':'Network error. Please try again.','正在思考…':'Thinking…','果真助手':'Guozhen Assistant','你好！我是果真 AI 助手，可以帮你推荐课程、解答学习问题。试试问我：「推荐入门机器学习的课程」':'Hi! I’m the Guozhen assistant. Ask me to recommend courses or help with your studies.','发送':'Send','问我任何关于公开课的问题…':'Ask me anything about open courses…','打开菜单':'Open menu','搜索课程或字幕：线性代数、机器学习、梯度下降…':'Search courses or captions: linear algebra, machine learning…','关键方程 ax=λx，x 是特征向量':'The key equation is ax=λx, where x is an eigenvector','首先要找到特征值，找到特征向量':'First find the eigenvalues and eigenvectors','真实公开课数据开放平台 · 课程内容及播放由原平台提供':'Open Course Data Platform · Course content and playback are provided by the original platforms','，':',',
+  '搜索方式':'Search mode','⌕ 搜索课程':'⌕ Search courses','✳ 问 Agent':'✳ Ask Agent','提问':'Ask','问我任何关于公开课的问题：推荐入门机器学习的课程…':'Ask anything about open courses, e.g. “recommend a beginner machine learning course”','Agent 回答会引用站内课程与字幕':'Answers cite courses and captions from this site','Agent 回答':'Agent answer','问题：':'Question: ','相关课程':'Related courses','字幕里的相关内容':'Relevant captions','回答基于站内课程索引与字幕生成，内容仅供参考。':'Answers are generated from this site’s course index and captions, for reference only.','改用搜索查看课程 →':'Browse matching courses →','正在检索站内课程…':'Searching this site’s courses…','Agent 服务暂不可用':'Agent service is unavailable'
 };
 let language = localStorage.getItem('guozhen-language') || 'zh';
 const tx = (zh, en) => language === 'en' ? (en || EN[zh] || zh) : zh;
@@ -33,7 +34,7 @@ function applyLanguage() {
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (walker.nextNode()) {
     const node = walker.currentNode;
-    if (node.parentElement?.closest('#courseGrid,#subtitleHits,.msg')) continue;
+    if (node.parentElement?.closest('#courseGrid,#subtitleHits,#agentAnswer,.msg')) continue;
     if (!originalTexts.has(node)) originalTexts.set(node, node.nodeValue);
     const original = originalTexts.get(node);
     const trimmed = original.trim();
@@ -54,7 +55,9 @@ function applyLanguage() {
   document.documentElement.lang = language === 'en' ? 'en' : 'zh-CN';
   document.title = language === 'en' ? 'GuozhenServer Open Course Data Platform' : '果真Server 真实公开课数据开放平台';
   document.querySelector('#langBtn').textContent = language === 'en' ? '中文' : 'EN';
-  document.querySelector('#agentGreeting').textContent = tx('你好！我是果真 AI 助手，可以帮你推荐课程、解答学习问题。试试问我：「推荐入门机器学习的课程」','Hi! I’m the Guozhen assistant. Ask me to recommend courses or help with your studies.');
+  document.querySelector('#agentGreeting').textContent = tx('你好！我是果真课程助手，只解答公开课相关问题，比如课程推荐、内容难度和学习路径。试试问我：「推荐入门机器学习的课程」','Hi! I’m the Guozhen course assistant. I only answer questions about open courses — recommendations, difficulty, and learning paths. Try: “recommend a beginner machine learning course”.');
+  const favicon = document.querySelector('#faviconLink');
+  if (favicon) favicon.href = language === 'en' ? '/logos/favicon-en.svg?v=20261129' : '/logos/favicon-zh.svg?v=20261129';
 }
 
 // ── 套餐配置 ──────────────────────────────────────────────────────────────
@@ -137,11 +140,11 @@ function coverHtml(course, cls='') {
 
 // ── 状态 ──────────────────────────────────────────────────────────────────
 let query = '', category = '全部', sort = '推荐';
+let searchMode = localStorage.getItem('guozhen-search-mode') === 'agent' ? 'agent' : 'search';
 let saved = new Set();
 try { saved = new Set(JSON.parse(localStorage.getItem('guozhen-saved-courses') || '[]')); } catch (_) {}
 let courses = [], sources = [], subtitleHits = [];
 let applyType = 'personal', selectedPlan = 'personal_free';
-let authMode = 'login', currentUser = null;
 localStorage.removeItem('guozhen-session');
 
 // ── DOM refs ──────────────────────────────────────────────────────────────
@@ -152,6 +155,11 @@ const summaryEl   = document.querySelector('#searchSummary');
 const emptyEl     = document.querySelector('#emptyState');
 const kickerEl    = document.querySelector('#resultKicker');
 const subHitsEl   = document.querySelector('#subtitleHits');
+const searchFormEl= document.querySelector('#searchForm');
+const searchInputEl = document.querySelector('#searchInput');
+const searchSubmitEl = document.querySelector('#searchSubmit');
+const searchHintEl = document.querySelector('#searchHint');
+const agentAnswerEl = document.querySelector('#agentAnswer');
 
 // ── 字幕命中区 ────────────────────────────────────────────────────────────
 function renderSubtitleHits(hits) {
@@ -323,31 +331,58 @@ async function loadSources() {
 }
 
 // ── 申请接入 ──────────────────────────────────────────────────────────────
+const PLAN_EN_LABELS = {'个人免费版':'Individual Free','企业免费版':'Business Free','企业专业版':'Business Pro','企业旗舰版':'Business Enterprise'};
+
 function renderPlans(type) {
   const container = document.querySelector('#applyPlans');
   const plans = Object.entries(PLAN_LABELS).filter(([,v]) => type === 'personal' ? v.type === 'personal' : v.type === 'enterprise');
   if (type === 'personal') selectedPlan = 'personal_free';
   else selectedPlan = 'enterprise_free';
-  container.innerHTML = plans.map(([key, v]) => `
-    <div class="plan-card ${key === selectedPlan ? 'active' : ''}" data-plan="${key}" onclick="selectPlan('${key}')">
-      <h4>${language === 'en' ? ({'个人免费版':'Individual Free','企业免费版':'Business Free','企业专业版':'Business Pro','企业旗舰版':'Business Enterprise'}[v.label] || v.label) : v.label}</h4>
-      <div class="plan-quota">${language === 'en' ? v.quota.replace(' 次/月',' calls/month').replace('无限制','Unlimited') : v.quota}</div>
-      <div class="plan-price">${language === 'en' && v.price === '免费' ? 'Free' : v.price}</div>
-    </div>`).join('');
+  container.innerHTML = plans.map(([key, v]) => {
+    const label = language === 'en' ? (PLAN_EN_LABELS[v.label] || v.label) : v.label;
+    const quota = language === 'en' ? v.quota.replace(' 次/月',' calls/month').replace('无限制','Unlimited') : v.quota;
+    const isFree = v.price === '免费';
+    const price  = language === 'en' && isFree ? 'Free' : v.price;
+    const badge  = isFree ? `<span class="plan-free-badge">${language === 'en' ? 'Free' : '免费'}</span>` : '';
+    return `<div class="plan-card ${key === selectedPlan ? 'active' : ''}" data-plan="${key}" onclick="selectPlan('${key}')">
+      <h4>${label}${badge}</h4>
+      <div class="plan-quota">${quota}</div>
+      <div class="plan-price">${isFree ? (language === 'en' ? 'Free' : '免费') : price}</div>
+    </div>`;
+  }).join('');
 }
 window.selectPlan = key => {
   selectedPlan = key;
   document.querySelectorAll('.plan-card').forEach(c => c.classList.toggle('active', c.dataset.plan === key));
 };
 
+function resetApplyModal() {
+  document.querySelector('#applyForm').style.display = '';
+  document.querySelector('#applySuccess').classList.add('hidden');
+  document.querySelector('#applyName').value = '';
+  document.querySelector('#applyContact').value = '';
+  document.querySelector('#applyPlatform').value = '';
+  document.querySelector('#applyDesc').value = '';
+  document.querySelector('#applyAgree').checked = false;
+  ['#applyName','#applyContact'].forEach(sel => document.querySelector(sel).classList.remove('has-error'));
+  ['#applyNameErr','#applyContactErr','#applyAgreeErr'].forEach(sel => { document.querySelector(sel).textContent = ''; });
+  document.querySelectorAll('.apply-tab').forEach(x => x.classList.toggle('active', x.dataset.type === 'personal'));
+  applyType = 'personal';
+  renderPlans('personal');
+}
+
+function closeApplyModal() {
+  document.querySelector('#applyModal').classList.add('hidden');
+}
+
 document.querySelector('#applyBtn').addEventListener('click', () => {
   document.querySelector('#applyModal').classList.remove('hidden');
-  renderPlans('personal');
+  resetApplyModal();
 });
-document.querySelector('#applyClose').addEventListener('click', () => {
-  document.querySelector('#applyModal').classList.add('hidden');
-  document.querySelector('#applySuccess').classList.add('hidden');
-  document.querySelector('#applyForm').style.display = '';
+document.querySelector('#applyClose').addEventListener('click', closeApplyModal);
+document.querySelector('#applySuccessClose').addEventListener('click', closeApplyModal);
+document.querySelector('#applyModal').addEventListener('click', e => {
+  if (e.target === document.querySelector('#applyModal')) closeApplyModal();
 });
 document.querySelectorAll('.apply-tab').forEach(t => t.addEventListener('click', () => {
   document.querySelectorAll('.apply-tab').forEach(x => x.classList.remove('active'));
@@ -356,38 +391,87 @@ document.querySelectorAll('.apply-tab').forEach(t => t.addEventListener('click',
   renderPlans(applyType);
 }));
 
+// 实时清除错误状态
+document.querySelector('#applyName').addEventListener('input', () => {
+  document.querySelector('#applyName').classList.remove('has-error');
+  document.querySelector('#applyNameErr').textContent = '';
+});
+document.querySelector('#applyContact').addEventListener('input', () => {
+  document.querySelector('#applyContact').classList.remove('has-error');
+  document.querySelector('#applyContactErr').textContent = '';
+});
+
 document.querySelector('#applySubmit').addEventListener('click', async () => {
   const name    = document.querySelector('#applyName').value.trim();
   const contact = document.querySelector('#applyContact').value.trim();
-  if (!name || !contact) { toast('姓名和邮箱为必填项'); return; }
+  const agreed  = document.querySelector('#applyAgree').checked;
+  let valid = true;
+
+  if (!name) {
+    document.querySelector('#applyName').classList.add('has-error');
+    document.querySelector('#applyNameErr').textContent = language === 'en' ? 'Name is required' : '请填写姓名';
+    valid = false;
+  }
+  if (!contact || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) {
+    document.querySelector('#applyContact').classList.add('has-error');
+    document.querySelector('#applyContactErr').textContent = language === 'en' ? 'Enter a valid email' : '请填写有效邮箱';
+    valid = false;
+  }
+  if (!agreed) {
+    document.querySelector('#applyAgreeErr').textContent = language === 'en' ? 'Please agree to the terms' : '请勾选同意服务条款';
+    valid = false;
+  }
+  if (!valid) return;
+
+  const btn = document.querySelector('#applySubmit');
+  btn.disabled = true;
+  btn.textContent = language === 'en' ? 'Submitting…' : '提交中…';
+
   const body = {
     type:         applyType,
     name,
     contact,
     platform:     document.querySelector('#applyPlatform').value.trim(),
-    api_endpoint: document.querySelector('#applyEndpoint').value.trim(),
+    api_endpoint: '',
     description:  document.querySelector('#applyDesc').value.trim(),
     plan:         selectedPlan,
   };
   try {
     const res = await fetch('/api/apply', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
     const data = await res.json();
-    if (!res.ok) { toast(data.error || '提交失败'); return; }
+    btn.disabled = false;
+    btn.textContent = language === 'en' ? 'Submit request' : '提交申请';
+    if (!res.ok) { toast(data.error || (language === 'en' ? 'Submission failed' : '提交失败')); return; }
     document.querySelector('#applyForm').style.display = 'none';
+    const planInfo = PLAN_LABELS[selectedPlan] || {};
+    const planLabel = language === 'en' ? (PLAN_EN_LABELS[planInfo.label] || planInfo.label || '') : (planInfo.label || '');
     document.querySelector('#applySuccessMsg').textContent = language === 'en'
-      ? `Request #${data.app_id}, plan: ${data.plan?.label || ''}. We will reply by email within 1–3 business days.`
-      : `申请编号 #${data.app_id}，套餐：${data.plan?.label || ''}，我们将在 1-3 个工作日内通过邮件回复。`;
+      ? 'We will review your request and reply by email within 1–3 business days.'
+      : '我们将在 1–3 个工作日内审核并通过邮件回复。';
+    const mailStatus = data.email && data.email.applicant_sent
+      ? tx('确认邮件已发送至该邮箱', 'Confirmation email sent')
+      : tx('未发送（邮件服务未配置或发送失败）', 'Not sent (email service unavailable)');
+    document.querySelector('#applySuccessMeta').innerHTML = `
+      <strong>${language === 'en' ? 'Request ID' : '申请编号'}</strong>：#${data.app_id}<br>
+      <strong>${language === 'en' ? 'Plan' : '套餐'}</strong>：${planLabel}<br>
+      <strong>${language === 'en' ? 'Contact' : '联系邮箱'}</strong>：${esc(contact)}<br>
+      <strong>${language === 'en' ? 'Email' : '邮件通知'}</strong>：${esc(mailStatus)}
+    `;
     document.querySelector('#applySuccess').classList.remove('hidden');
   } catch(e) {
-    toast('网络错误，请稍后重试');
+    btn.disabled = false;
+    btn.textContent = language === 'en' ? 'Submit request' : '提交申请';
+    toast(language === 'en' ? 'Network error. Please try again.' : '网络错误，请稍后重试');
   }
 });
+
 
 // ── Agent 对话 ────────────────────────────────────────────────────────────
 const agentBtn   = document.querySelector('#agentBtn');
 const agentPanel = document.querySelector('#agentPanel');
 const agentMsgs  = document.querySelector('#agentMsgs');
 const agentInput = document.querySelector('#agentInput');
+let agentConversationId = '';
 
 agentBtn.addEventListener('click', () => {
   agentPanel.classList.remove('hidden');
@@ -418,11 +502,12 @@ async function sendAgentMessage() {
     const res = await fetch('/api/agent', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({message: msg}),
+      body: JSON.stringify({message: msg, conversation_id: agentConversationId}),
     });
     const data = await res.json();
     typing.remove();
     if (data.error) { addMsg(tx('抱歉，','Sorry, ') + data.error); return; }
+    if (data.conversation_id) agentConversationId = data.conversation_id;
     addMsg(data.reply);
     // 如果有关联课程，展示小卡片
     if (data.courses && data.courses.length > 0) {
@@ -451,22 +536,195 @@ async function sendAgentMessage() {
 document.querySelector('#agentSend').addEventListener('click', sendAgentMessage);
 agentInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAgentMessage(); } });
 
-// ── 搜索事件 ──────────────────────────────────────────────────────────────
-document.querySelector('#searchForm').addEventListener('submit', e => {
-  e.preventDefault();
-  query = document.querySelector('#searchInput').value.trim();
+// ── 搜索框模式：搜索 / Agent 问答 ─────────────────────────────────────────
+const SEARCH_MODE_COPY = {
+  search: {
+    placeholder: '搜索课程或字幕：线性代数、机器学习、梯度下降…',
+    submit: '搜索',
+    hint: '搜课程，也搜视频字幕',
+    arrow: '→',
+  },
+  agent: {
+    placeholder: '问我任何关于公开课的问题：推荐入门机器学习的课程…',
+    submit: '提问',
+    hint: 'Agent 回答会引用站内课程与字幕',
+    arrow: '✳',
+  },
+};
+let lastAgentAnswer = null, lastAgentQuestion = '';
+let homeAgentConversationId = '';
+
+function setSearchMode(mode) {
+  searchMode = mode === 'agent' ? 'agent' : 'search';
+  localStorage.setItem('guozhen-search-mode', searchMode);
+  document.querySelectorAll('.search-mode-btn').forEach(btn => {
+    const active = btn.dataset.mode === searchMode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+  });
+  const copy = SEARCH_MODE_COPY[searchMode];
+  searchInputEl.placeholder = tx(copy.placeholder);
+  searchInputEl.setAttribute('aria-label', tx(copy.placeholder));
+  searchSubmitEl.innerHTML = `${esc(tx(copy.submit))} <span>${copy.arrow}</span>`;
+  searchHintEl.innerHTML = `<i class="live-dot"></i> ${esc(tx(copy.hint))}`;
+}
+
+function formatAgentText(text) {
+  return esc(text)
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\n/g, '<br>');
+}
+
+function agentRefsHtml(courses, subtitles) {
+  const courseItems = (courses || []).map(c => {
+    const p = platformFor(c.platform);
+    const meta = [displayPlatform(c.platform), c.category].filter(Boolean).map(esc).join(' · ');
+    return `<a class="agent-ref" href="${esc(c.url)}" target="_blank" rel="noopener">
+      ${c.cover_url
+        ? `<img src="${esc(c.cover_url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+        : `<span class="agent-ref-mark" style="background:${p.color}">${esc(p.mark)}</span>`}
+      <span class="agent-ref-body"><strong>${esc(c.title)}</strong><small>${meta}</small></span>
+      <span class="agent-ref-arrow">↗</span>
+    </a>`;
+  }).join('');
+
+  const subItems = (subtitles || []).map(s => {
+    const secs = String(s.time || '0:00:00').split(':').reduce((n, x) => n * 60 + Number(x), 0);
+    const link = buildTimestampUrl(s.course_url || '', s.platform || '', secs);
+    const badge = s.transcript_type === 'asr'
+      ? ` · <span class="transcript-badge">${tx('AI 转写','AI transcript')}</span>` : '';
+    return `<a class="agent-ref agent-ref-sub" href="${esc(link)}" target="_blank" rel="noopener">
+      <span class="agent-ref-time">▶ ${esc(s.time)}</span>
+      <span class="agent-ref-body"><strong>${esc(s.text)}</strong><small>${esc(s.course_title)}${badge}</small></span>
+    </a>`;
+  }).join('');
+
+  if (!courseItems && !subItems) return '';
+  return `<div class="agent-refs">
+    ${courseItems ? `<div class="agent-refs-col"><h4>${esc(tx('相关课程'))}</h4>${courseItems}</div>` : ''}
+    ${subItems ? `<div class="agent-refs-col"><h4>${esc(tx('字幕里的相关内容'))}</h4>${subItems}</div>` : ''}
+  </div>`;
+}
+
+function renderAgentAnswer(data, question) {
+  lastAgentAnswer = data;
+  lastAgentQuestion = question;
+  agentAnswerEl.hidden = false;
+  const provider = data.provider && data.provider !== 'restricted'
+    ? `<span class="agent-answer-provider">${esc(data.provider)}</span>` : '';
+  const warning = data.warning ? `<p class="agent-answer-warning">${esc(data.warning)}</p>` : '';
+  const reply = data.reply || data.error || tx('Agent 服务暂不可用','Agent service is unavailable');
+  agentAnswerEl.innerHTML = `
+    <div class="agent-answer-head">
+      <span class="agent-answer-badge">✳ ${esc(tx('Agent 回答'))}</span>
+      <span class="agent-answer-q">${esc(tx('问题：'))}${esc(question)}</span>
+      ${provider}
+    </div>
+    ${warning}
+    <div class="agent-answer-text">${formatAgentText(reply)}</div>
+    ${agentRefsHtml(data.courses, data.subtitles)}
+    <div class="agent-answer-foot">
+      <span>${esc(tx('回答基于站内课程索引与字幕生成，内容仅供参考。'))}</span>
+      <button type="button" id="agentToSearch">${esc(tx('改用搜索查看课程 →'))}</button>
+    </div>`;
+  document.querySelector('#agentToSearch').addEventListener('click', () => {
+    const keyword = (lastAgentAnswer?.keywords || [])[0] || lastAgentQuestion;
+    searchInputEl.value = keyword;
+    query = keyword;
+    setSearchMode('search');
+    agentAnswerEl.hidden = true;
+    load();
+    document.querySelector('#resultsSection').scrollIntoView({behavior:'smooth', block:'start'});
+  });
+}
+
+function showAgentLoading(question) {
+  grid.hidden = true;
+  emptyEl.hidden = true;
+  subHitsEl.hidden = true;
+  summaryEl.hidden = true;
+  titleEl.textContent = tx('Agent 问答','Agent Q&A');
+  descEl.textContent = tx('Agent 会检索站内课程与字幕，再给出回答。','The agent answers using the courses and captions indexed on this site.');
+  kickerEl.innerHTML = `AGENT Q&A <span>·</span> ${tx('站内课程问答','Grounded in the course index')}`;
+  agentAnswerEl.hidden = false;
+  agentAnswerEl.innerHTML = `<div class="agent-answer-head">
+      <span class="agent-answer-badge">✳ ${esc(tx('Agent 回答'))}</span>
+      <span class="agent-answer-q">${esc(tx('问题：'))}${esc(question)}</span>
+    </div>
+    <div class="agent-answer-loading"><i></i> ${esc(tx('正在检索站内课程…'))}</div>`;
+  document.querySelector('#resultsSection').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+async function askAgent(message) {
+  if (!message) { searchInputEl.focus(); return; }
+  showAgentLoading(message);
+  try {
+    const res = await fetch('/api/agent', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message, conversation_id: homeAgentConversationId}),
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (data.conversation_id) homeAgentConversationId = data.conversation_id;
+    if (!res.ok && !data.error) {
+      data = {error: tx('Agent 服务暂不可用','Agent service is unavailable')};
+    }
+    renderAgentAnswer(data, message);
+  } catch (e) {
+    renderAgentAnswer({error: tx('网络错误，请稍后重试。','Network error. Please try again.')}, message);
+  }
+}
+
+function runSearch() {
+  query = searchInputEl.value.trim();
+  if (!query) { searchInputEl.focus(); return; }
+  if (searchMode === 'agent') { askAgent(query); return; }
+  agentAnswerEl.hidden = true;
+  lastAgentAnswer = null;
   load();
   document.querySelector('#resultsSection').scrollIntoView({behavior:'smooth', block:'start'});
+}
+
+document.querySelectorAll('.search-mode-btn').forEach(btn => btn.addEventListener('click', () => {
+  const next = btn.dataset.mode;
+  setSearchMode(next);
+  searchInputEl.focus();
+  if (next === 'search' && query && grid.hidden && lastAgentAnswer) {
+    const keyword = (lastAgentAnswer.keywords || [])[0] || query;
+    searchInputEl.value = keyword;
+    query = keyword;
+    agentAnswerEl.hidden = true;
+    load();
+    document.querySelector('#resultsSection').scrollIntoView({behavior:'smooth', block:'start'});
+  }
+}));
+
+// ── 搜索事件 ──────────────────────────────────────────────────────────────
+searchFormEl.addEventListener('submit', e => {
+  e.preventDefault();
+  runSearch();
 });
 document.querySelectorAll('.popular button').forEach(b => b.addEventListener('click', () => {
-  document.querySelector('#searchInput').value = b.dataset.query;
+  searchInputEl.value = b.dataset.query;
   query = b.dataset.query;
-  load();
-  document.querySelector('#resultsSection').scrollIntoView({behavior:'smooth'});
+  if (searchMode === 'agent') {
+    askAgent(query);
+  } else {
+    agentAnswerEl.hidden = true;
+    lastAgentAnswer = null;
+    load();
+    document.querySelector('#resultsSection').scrollIntoView({behavior:'smooth'});
+  }
 }));
 document.querySelectorAll('.category').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.category').forEach(x => x.classList.remove('active'));
-  b.classList.add('active'); category = b.dataset.category; load();
+  b.classList.add('active'); category = b.dataset.category;
+  if (searchMode === 'agent') setSearchMode('search');
+  agentAnswerEl.hidden = true;
+  lastAgentAnswer = null;
+  load();
 }));
 document.querySelectorAll('.view-tabs button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('.view-tabs button').forEach(x => x.classList.remove('selected'));
@@ -474,130 +732,38 @@ document.querySelectorAll('.view-tabs button').forEach(b => b.addEventListener('
 }));
 document.querySelector('#clearSearch').addEventListener('click', () => {
   query = ''; category = '全部';
-  document.querySelector('#searchInput').value = '';
+  searchInputEl.value = '';
+  agentAnswerEl.hidden = true;
+  lastAgentAnswer = null;
+  if (searchMode === 'agent') setSearchMode('search');
   document.querySelectorAll('.category').forEach(x => x.classList.toggle('active', x.dataset.category === '全部'));
   load();
 });
 document.querySelector('#filterBtn').addEventListener('click', () => toast(tx('选择上方分类即可筛选课程','Choose a subject above to filter courses')));
 document.querySelector('#loadMore').addEventListener('click', () => toast(tx('运行同步命令后会自动更新课程列表','The course list updates after syncing the catalog')));
 document.querySelector('#demoSearch').addEventListener('click', () => {
-  document.querySelector('#searchInput').value = '特征向量';
-  query = '特征向量'; load();
+  setSearchMode('search');
+  searchInputEl.value = '特征向量';
+  query = '特征向量'; agentAnswerEl.hidden = true; lastAgentAnswer = null; load();
   document.querySelector('#resultsSection').scrollIntoView({behavior:'smooth'});
 });
 
-const loginModal = document.querySelector('#loginModal');
-const authPanel = document.querySelector('#authPanel');
-const accountDashboard = document.querySelector('#accountDashboard');
-const authName = document.querySelector('#authName');
-const authEmail = document.querySelector('#authEmail');
-const authPassword = document.querySelector('#authPassword');
+// 账户入口：直接进入账户管理页（/account），不再弹窗
+fetch('/api/account')
+  .then(response => response.ok ? response.json() : null)
+  .then(data => {
+    if (data && data.user) document.querySelector('#loginBtn').textContent = data.user.display_name;
+  })
+  .catch(() => {});
 
-function authHeaders(json=true) {
-  const headers = {};
-  if (json) headers['Content-Type'] = 'application/json';
-  return headers;
-}
-
-function setAuthMode(mode) {
-  authMode = mode;
-  document.querySelector('#loginTab').classList.toggle('active', mode === 'login');
-  document.querySelector('#registerTab').classList.toggle('active', mode === 'register');
-  authName.hidden = mode !== 'register';
-  authPassword.autocomplete = mode === 'register' ? 'new-password' : 'current-password';
-  document.querySelector('#authTitle').textContent = mode === 'register' ? tx('注册果真Server','Create a GuozhenServer account') : tx('登录果真Server','Sign in to GuozhenServer');
-  document.querySelector('#authSubmit').textContent = mode === 'register' ? tx('注册','Register') : tx('登录','Sign in');
-}
-
-async function refreshAccount() {
-  const res = await fetch('/api/account', {headers: authHeaders(false)});
-  if (!res.ok) {
-    currentUser = null;
-    updateLoginButton();
-    return false;
-  }
-  const data = await res.json();
-  currentUser = data.user;
-  document.querySelector('#accountName').textContent = data.user.display_name;
-  document.querySelector('#accountEmail').textContent = data.user.email;
-  document.querySelector('#usageValue').textContent = `${Number(data.usage.used_this_month).toLocaleString()} / ${Number(data.usage.quota_monthly).toLocaleString()}`;
-  document.querySelector('#usageReset').textContent = data.usage.reset_at ? `${tx('额度重置时间：','Resets on ')}${data.usage.reset_at.slice(0,10)}` : '';
-  document.querySelector('#apiKeyList').innerHTML = data.keys.length ? data.keys.map(key => `
-    <div class="key-row"><div><strong>${esc(key.name)}</strong><small>${esc(key.prefix)}•••• · ${Number(key.used_this_month).toLocaleString()} / ${Number(key.quota_monthly).toLocaleString()} ${tx('次/月','calls/month')}</small></div>
-    <div class="key-actions"><button data-revoke-key="${esc(key.id)}">${tx('撤销','Revoke')}</button></div></div>`).join('') : `<p>${tx('还没有 API key。','No API keys yet.')}</p>`;
-  document.querySelectorAll('[data-revoke-key]').forEach(button => button.addEventListener('click', async () => {
-    if (!window.confirm(tx('撤销后该 key 将立即失效，确定继续？','This key will stop working immediately. Continue?'))) return;
-    const response = await fetch(`/api/account/keys/${encodeURIComponent(button.dataset.revokeKey)}/revoke`, {method:'POST',headers:authHeaders()});
-    if (!response.ok) { toast(tx('撤销失败','Could not revoke key')); return; }
-    await refreshAccount();
-  }));
-  updateLoginButton();
-  return true;
-}
-
-function updateLoginButton() {
-  document.querySelector('#loginBtn').textContent = currentUser ? currentUser.display_name : tx('登录 / 注册','Sign in / Register');
-}
-
-async function openAccount() {
-  loginModal.hidden = false;
-  document.querySelector('#keyReveal').hidden = true;
-  const loggedIn = await refreshAccount().catch(() => false);
-  authPanel.hidden = loggedIn;
-  accountDashboard.hidden = !loggedIn;
-  if (!loggedIn) setAuthMode('login');
-}
-
-document.querySelector('#loginBtn').addEventListener('click', openAccount);
-document.querySelector('#closeModal').addEventListener('click', () => loginModal.hidden = true);
-loginModal.addEventListener('click', e => { if (e.target === loginModal) loginModal.hidden = true; });
-document.querySelectorAll('[data-auth-mode]').forEach(button => button.addEventListener('click', () => setAuthMode(button.dataset.authMode)));
-document.querySelector('#authSubmit').addEventListener('click', async () => {
-  const email = authEmail.value.trim();
-  const password = authPassword.value;
-  const name = authName.value.trim();
-  if (!email || !password || (authMode === 'register' && !name)) { toast(tx('请填写完整信息','Please complete all fields')); return; }
-  try {
-    const res = await fetch(`/api/auth/${authMode}`, {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,name})});
-    const data = await res.json();
-    if (!res.ok) { toast(language === 'en' ? ({'请输入有效邮箱地址':'Enter a valid email address','密码长度需为 8 至 256 个字符':'Password must be 8–256 characters','该邮箱已注册，请直接登录':'This email is already registered. Please sign in.','邮箱或密码错误':'Incorrect email or password'}[data.error] || data.error) : data.error); return; }
-    authPassword.value = '';
-    await refreshAccount();
-    authPanel.hidden = true;
-    accountDashboard.hidden = false;
-  } catch (_) { toast(tx('网络错误，请稍后重试','Network error. Please try again.')); }
-});
-[authEmail, authPassword, authName].forEach(input => input.addEventListener('keydown', event => {
-  if (event.key === 'Enter') { event.preventDefault(); document.querySelector('#authSubmit').click(); }
-}));
-document.querySelector('#createKeyBtn').addEventListener('click', async () => {
-  const name = window.prompt(tx('给 API key 起个名称','Name this API key'), 'default');
-  if (name === null) return;
-  try {
-    const res = await fetch('/api/account/keys', {method:'POST',headers:authHeaders(),body:JSON.stringify({name})});
-    const data = await res.json();
-    if (!res.ok) { toast(data.error); return; }
-    const reveal = document.querySelector('#keyReveal');
-    reveal.textContent = `${data.message} ${data.key}`;
-    reveal.hidden = false;
-    await refreshAccount();
-  } catch (_) { toast(tx('网络错误，请稍后重试','Network error. Please try again.')); }
-});
-document.querySelector('#logoutBtn').addEventListener('click', async () => {
-  try { await fetch('/api/auth/logout', {method:'POST',headers:authHeaders()}); } catch (_) {}
-  currentUser = null;
-  accountDashboard.hidden = true; authPanel.hidden = false; setAuthMode('login'); updateLoginButton();
-  loginModal.hidden = true;
-});
 document.querySelector('#langBtn').addEventListener('click', () => {
   language = language === 'zh' ? 'en' : 'zh';
   localStorage.setItem('guozhen-language', language);
   applyLanguage();
-  setAuthMode(authMode);
-  updateLoginButton();
+  setSearchMode(searchMode);
+  if (lastAgentAnswer && !agentAnswerEl.hidden) renderAgentAnswer(lastAgentAnswer, lastAgentQuestion);
   renderSubtitleHits(subtitleHits);
   if (!document.querySelector('#applyModal').classList.contains('hidden')) renderPlans(applyType);
-  if (currentUser) refreshAccount();
   render(); renderSources();
 });
 document.querySelector('#menuBtn').addEventListener('click', () => toast(tx('发现课程 · 字幕搜索 · 课程平台 · 关于','Discover courses · Caption search · Platforms · About')));
@@ -605,7 +771,6 @@ document.querySelector('#menuBtn').addEventListener('click', () => toast(tx('发
 document.addEventListener('keydown', e => {
   if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.querySelector('#searchInput').focus(); }
   if (e.key === 'Escape') {
-    loginModal.hidden = true;
     document.querySelector('#applyModal').classList.add('hidden');
   }
 });
@@ -613,6 +778,4 @@ document.addEventListener('keydown', e => {
 load();
 loadSources();
 applyLanguage();
-setAuthMode(authMode);
-updateLoginButton();
-refreshAccount().catch(() => {});
+setSearchMode(searchMode);

@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="zh-CN" id="htmlRoot">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta name="theme-color" content="#ffffff"/>
+  <title>关于果真 · 教育应是通往真实的桥，而非幻觉的笼</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" id="faviconLink" type="image/svg+xml" href="/logos/favicon-zh.svg?v=20261129"/>
+  <link rel="stylesheet" href="styles.css"/>
+  <style>
+    :root {
+      --surface: #fff;
+      --border: #e0e2e8;
+      --text-1: #1c1c1e;
+      --text-2: #555a6a;
+      --text-3: #8e91a0;
+      --accent: #1c1c1e;
+      --bg: #f7f8fa;
+    }
+
+    /* ── 页面布局 ── */
+    .about-page {
+      max-width: 740px;
+      margin: 0 auto;
+      padding: 72px 24px 100px;
+    }
+
+    /* ── 顶部区域 ── */
+    .about-hero {
+      margin-bottom: 56px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 48px;
+    }
+    .about-eyebrow {
+      font-size: 11px;
+      letter-spacing: 1.4px;
+      color: var(--text-3);
+      font-weight: 700;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+    .about-eyebrow span { color: #ffd02f; padding: 0 4px; }
+    .about-title {
+      font-size: 40px;
+      font-weight: 500;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+      color: var(--text-1);
+      margin: 0 0 20px;
+    }
+    .about-lead {
+      font-size: 17px;
+      line-height: 1.8;
+      color: var(--text-2);
+      margin: 0;
+    }
+
+    /* ── 正文 ── */
+    .about-content h2 {
+      font-size: 20px;
+      font-weight: 600;
+      margin: 44px 0 14px;
+      letter-spacing: -0.02em;
+      color: var(--text-1);
+    }
+    .about-content p {
+      font-size: 16px;
+      line-height: 1.9;
+      color: var(--text-2);
+      margin: 0 0 18px;
+    }
+    .about-content strong {
+      color: var(--text-1);
+      font-weight: 600;
+    }
+
+    /* ── 署名 ── */
+    .about-signature {
+      margin-top: 56px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+      text-align: right;
+      font-size: 14px;
+      color: var(--text-3);
+      font-weight: 500;
+    }
+
+    /* ── 返回链接 ── */
+    .back-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text-3);
+      text-decoration: none;
+      margin-bottom: 36px;
+      transition: color 0.15s;
+    }
+    .back-link:hover { color: var(--text-1); }
+
+    /* ── 语言切换按钮 ── */
+    .lang-toggle {
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      border: 1px solid var(--border);
+      background: #fff;
+      border-radius: 9999px;
+      padding: 8px 16px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-1);
+      z-index: 50;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .lang-toggle:hover {
+      border-color: #c7cad5;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+
+    /* ── 顶部导航 ── */
+    .about-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 max(calc((100vw - 1200px) / 2), 5.3vw);
+      height: 68px;
+      background: rgba(255,255,255,0.94);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .about-topbar .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 21px;
+      letter-spacing: -0.4px;
+      color: var(--text-1);
+    }
+    .about-topbar .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+    }
+    .about-topbar .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+    .about-topbar .nav-link {
+      font-size: 13px;
+      color: #818794;
+      text-decoration: none;
+    }
+    .about-topbar .nav-link:hover { color: var(--text-1); }
+    .about-topbar .lang-btn {
+      border: 1px solid #c7cad5;
+      background: white;
+      border-radius: 9999px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-1);
+    }
+
+    @media (max-width: 620px) {
+      .about-title { font-size: 28px; }
+      .about-lead  { font-size: 15px; }
+      .about-content h2 { font-size: 18px; }
+      .about-content p  { font-size: 15px; }
+      .about-page { padding-top: 40px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部导航 -->
+  <header class="about-topbar">
+    <a class="brand" href="/" aria-label="果真首页">
+      <img src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/>
+      <span id="brandName">果真Server</span>
+    </a>
+    <div class="topbar-right">
+      <a class="nav-link" href="/" id="navDiscover">发现课程</a>
+      <button class="lang-btn" id="langBtn" type="button">EN</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="about-page">
+      <a class="back-link" href="/" id="backLink">← 返回首页</a>
+
+      <!-- 中文版 -->
+      <article id="zhContent">
+        <header class="about-hero">
+          <div class="about-eyebrow">OUR MISSION <span>·</span> 关于果真</div>
+          <h1 class="about-title">教育应是通往真实的桥，<br>而非幻觉的笼</h1>
+          <p class="about-lead">当一名学生向AI提问"秦始皇为什么修长城"，得到的回答条理清晰、引经据典，却可能混入了虚构的史料与并不存在的学者观点——这样的场景，正在今天的课堂内外悄然发生。AI以惊人的效率生成文字、图像与答案，也在以同样惊人的效率制造"看似正确"的幻觉。在这样的时代，我想重申一个朴素却愈发珍贵的立场：教育依然应当是真实的，它是启发人类的桥梁，而不是被AI生成的幻觉所构筑的牢笼。</p>
+        </header>
+
+        <div class="about-content">
+          <h2>一、幻觉的诱惑：当"像真的"取代"是真的"</h2>
+          <p>AI生成内容的根本特征之一，是它并不以"真"为目标，而以"像"为目标。大语言模型根据概率生成最可能的词序，它擅长的是模仿知识的语气，而非承担知识的责任。于是我们看到：一份看似翔实的文献综述，引用的却是并不存在的论文；一段流畅的历史叙述，时间线与人物关系悄然错位；一幅"复原图"光影逼真，却与考古证据相去甚远。</p>
+          <p>这种幻觉之所以危险，恰恰因为它足够逼真。过去，错误往往以粗糙的面目出现，容易被识破；如今，错误披上了专业、工整、自信的外衣。对于尚未建立完整知识框架的学生而言，这种"像真的"内容具有极强的迷惑性。教育若对此不加辨析地照单全收，学生学到的将不是世界的本来面目，而是一个被算法平滑过的拟像世界。</p>
+
+          <h2>二、真实的价值：教育为何必须以真为基</h2>
+          <p>教育的使命，从来不只是传递信息，而是帮助人建立与真实世界的关系。真实意味着可验证、可质疑、可追溯——它要求一个结论背后有证据，一个观点背后有理由，一个判断背后有责任。正是这种"较真"的过程，塑造了人的理性、判断力与求真意志。</p>
+          <p>真实的另一层意义，在于它与经验的连接。一次亲手完成的实验、一场真实发生的辩论、一段走进田野的调查，带来的不只是知识，还有身体与情感的记忆，有失败、有意外、有他者的目光。这些是AI生成的文本无法替代的。教育的"桥"之所以成立，正因为它让人从书本走向世界，从他人的叙述走向自己的亲历。若这座桥本身由幻觉搭建，人抵达的就不是彼岸，而是另一重幻境。</p>
+
+          <h2>三、牢笼的机制：幻觉如何反噬学习者</h2>
+          <p>幻觉构筑的牢笼，并非一下子把人关进去，而是通过几重机制慢慢收紧。</p>
+          <p>其一是<strong>认知的依赖</strong>。当答案唾手可得，提问的冲动便逐渐萎缩。学生习惯于向AI索要结论，而不是自己去查证、推理、试错。久而久之，批判性思维因缺乏锻炼而退化，人失去了辨别真伪的肌肉。</p>
+          <p>其二是<strong>标准的漂移</strong>。当"看起来合理"成为可接受的标准，严谨便让位于流畅，证据便让位于修辞。学生开始用AI的产出来衡量自己的作业，用生成的速度代替思考的深度。真实与否，退居其次。</p>
+          <p>其三是<strong>意义的空心化</strong>。教育本应帮助学生形成自己的问题意识与价值判断，而幻觉提供的是现成的、无摩擦的叙述。当一切都已被"生成"好，学习就变成了消费，而不是建构。人看似掌握了大量信息，实则失去了与真实对话的能力——这正是牢笼最隐蔽之处：它不阻止你行走，却让你在原地打转。</p>
+
+          <h2>四、桥梁的守护：让AI服务于真实，而非取代真实</h2>
+          <p>拒绝幻觉，并不意味着拒绝AI。真正的立场是：让AI成为通往真实的工具，而不是真实的替身。这需要教育在几个层面作出自觉的努力。</p>
+          <p><strong>把"验证"变成一种习惯。</strong> 与其禁止学生使用AI，不如教他们把AI的输出当作待验证的假设：来源在哪里？证据是什么？有没有相反的观点？能否用其他方法交叉核对？查证本身，就是最好的批判性思维训练。</p>
+          <p><strong>把"过程"置于"结果"之上。</strong> 评价学生的学习，应更多关注他如何提出问题、如何寻找材料、如何修正错误，而不只是最终答案是否漂亮。当过程可见，幻觉便无处藏身。</p>
+          <p><strong>把"亲历"还给教育。</strong> 实验、田野、讨论、写作、动手制作——这些需要身体与时间投入的活动，是真实性的天然防线。AI可以辅助准备，却无法代替体验。教育要刻意保留这些"低效率"的环节，因为人的成长恰恰发生在这些环节里。</p>
+          <p><strong>把"求真"立为共同的价值。</strong> 教师、学生、家长乃至技术开发者，都应明确：在教育中，可验证的真实高于流畅的生成，诚实的不确定高于自信的编造。承认"我不知道"，远比给出一个幻觉答案更有教育意义。</p>
+
+          <h2>结语</h2>
+          <p>AI时代的教育，面临的不是"要不要用技术"的问题，而是"以什么为尺度"的问题。若以效率为唯一尺度，幻觉的牢笼会越建越舒适；若以真实为尺度，技术便只能做桥上的护栏，而不能代替桥本身。</p>
+          <p>教育之所以是启发人类的桥梁，是因为它始终指向一个可以被检验、被质疑、被共同经验的世界。这个世界不完美，却真实；不流畅，却可靠。愿我们在AI的浪潮中守住这份真实：让学生学到的不只是"像真的"答案，而是走向真实世界的能力与勇气。桥的那一头，是清醒而自由的人；牢笼的那一头，只有越来越精致的幻影。选择哪一头，取决于我们今天如何定义教育。</p>
+        </div>
+        <p class="about-signature">Schellong 「2026-11-29」</p>
+      </article>
+
+      <!-- 英文版 -->
+      <article id="enContent" hidden>
+        <header class="about-hero">
+          <div class="about-eyebrow">OUR MISSION <span>·</span> ABOUT GUOZHEN</div>
+          <h1 class="about-title">Education should be a bridge<br>to reality, not a cage of illusion</h1>
+          <p class="about-lead">When a student asks an AI why the First Emperor of Qin built the Great Wall, the answer arrives polished and authoritative — yet it may quietly blend fabricated historical sources with scholars who never existed. This scene is playing out in and beyond classrooms today. AI generates text, images, and answers with astonishing speed; it also manufactures "plausible-sounding" illusions at the same speed. In this era, I want to reaffirm something simple yet increasingly precious: education must remain grounded in reality. It is a bridge that opens the human mind — not a cage built from AI-generated illusion.</p>
+        </header>
+
+        <div class="about-content">
+          <h2>I. The Allure of Hallucination: When "Seems True" Replaces "Is True"</h2>
+          <p>One defining feature of AI-generated content is that it does not aim for truth — it aims for plausibility. Large language models generate the most probable sequence of words based on statistical patterns; they excel at imitating the tone of knowledge, not at bearing the responsibility of knowledge. The result: a literature review that looks meticulous but cites papers that do not exist; a fluent historical narrative whose timeline and characters have quietly drifted; a "reconstruction" rendered in convincing light and shadow yet contradicted by the archaeological record.</p>
+          <p>What makes these hallucinations dangerous is precisely how convincing they are. Errors used to announce themselves through clumsiness and were easy to spot; now they arrive dressed in professional, polished, confident prose. For students who have not yet built a solid knowledge framework, this kind of "seems true" content is deeply misleading. If education accepts it uncritically, students will not learn what the world actually is — they will learn a world smoothed out by algorithms into a simulation.</p>
+
+          <h2>II. The Value of Reality: Why Education Must Stand on Truth</h2>
+          <p>The mission of education has never been only to transmit information; it is to help people build a relationship with the real world. Reality means verifiable, questionable, traceable — it demands evidence behind a conclusion, reasoning behind a view, and responsibility behind a judgment. It is this process of insisting on truth that shapes a person's rationality, judgment, and will to understand.</p>
+          <p>Reality carries another meaning: its connection to experience. A hands-on experiment, a genuine debate, a field investigation — these bring not only knowledge but also bodily and emotional memory, failure, surprise, and the gaze of others. No AI-generated text can replace them. The "bridge" of education works because it moves people from books toward the world, from others' accounts toward their own direct experience. If the bridge itself is built of illusions, what people reach is not the other shore but another layer of unreality.</p>
+
+          <h2>III. The Mechanism of the Cage: How Hallucination Traps Learners</h2>
+          <p>The cage that illusion builds does not lock people in all at once; it tightens gradually through several mechanisms.</p>
+          <p>The first is <strong>cognitive dependency</strong>. When answers are always at hand, the impulse to question slowly atrophies. Students grow accustomed to asking AI for conclusions rather than verifying, reasoning, and testing for themselves. Over time, critical thinking degrades from disuse, and people lose the ability to distinguish true from false.</p>
+          <p>The second is <strong>drift in standards</strong>. When "looks reasonable" becomes an acceptable bar, rigor gives way to fluency and evidence gives way to rhetoric. Students begin measuring their work against AI output, substituting the speed of generation for the depth of thought. Whether something is true gets pushed aside.</p>
+          <p>The third is <strong>hollowing-out of meaning</strong>. Education should help students develop their own sense of questions and their own value judgments. Hallucination offers ready-made, frictionless narratives instead. Once everything is already "generated," learning becomes consumption rather than construction. People appear to hold vast amounts of information but have in fact lost the capacity to engage with reality — this is the cage's most insidious feature: it does not block movement, it just keeps you circling in place.</p>
+
+          <h2>IV. Guarding the Bridge: Letting AI Serve Reality Rather Than Replace It</h2>
+          <p>Rejecting hallucination does not mean rejecting AI. The real position is: make AI a tool toward reality, not a stand-in for it. That requires deliberate effort from education at several levels.</p>
+          <p><strong>Make verification a habit.</strong> Rather than banning AI, teach students to treat its output as a hypothesis to be tested: Where does this come from? What is the evidence? Is there a contrary view? Can it be cross-checked by another method? The act of verification is itself the best training in critical thinking.</p>
+          <p><strong>Put process above product.</strong> Evaluating student learning should focus more on how they frame questions, how they locate sources, and how they correct mistakes — not only on whether the final answer looks polished. When the process is visible, illusion has nowhere to hide.</p>
+          <p><strong>Give direct experience back to education.</strong> Experiments, fieldwork, discussion, writing, making things by hand — activities that require the investment of body and time are a natural defense for authenticity. AI can help with preparation; it cannot substitute for the experience itself. Education should deliberately preserve these "inefficient" moments, because human growth happens precisely within them.</p>
+          <p><strong>Make truth-seeking a shared value.</strong> Teachers, students, parents, and even technologists should be clear: in education, verifiable reality outranks fluent generation, and honest uncertainty outranks confident fabrication. Saying "I don't know" carries far more educational weight than producing a hallucinated answer.</p>
+
+          <h2>Closing</h2>
+          <p>The question facing education in the age of AI is not "should we use technology?" It is "what is our measure?" If efficiency is the only measure, the cage of illusion will grow ever more comfortable. If reality is the measure, technology can only serve as a railing on the bridge — it cannot replace the bridge itself.</p>
+          <p>Education is a bridge that opens the human mind because it always points toward a world that can be tested, questioned, and experienced in common. That world is imperfect but real; not frictionless but reliable. May we hold onto this reality through the wave of AI — so that what students learn is not just "plausible" answers, but the capacity and courage to move toward the actual world. On one end of the bridge stands a person who is clear-eyed and free; on the other end of the cage, only increasingly refined illusions. Which end we reach depends on how we define education today.</p>
+        </div>
+        <p class="about-signature">Schellong — 2026-11-29</p>
+      </article>
+    </div>
+  </main>
+
+  <footer style="max-width:none;height:auto;min-height:80px;margin:0;padding:24px max(calc((100vw - 1200px)/2),5.3vw);background:#1c1c1e;color:#a5a8b5;border-top:0;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+    <a href="/" style="display:flex;align-items:center;gap:8px;color:#fff;font-weight:700;font-size:16px;text-decoration:none">
+      <img src="/logos/guozhen.svg?v=20261129" alt="果真Server logo" style="width:28px;height:28px;border-radius:8px"/>
+      <span id="footerBrand">果真Server</span>
+    </a>
+    <span id="footerDesc" style="font-size:13px">真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
+    <span style="font-size:13px">© 2026 果真Server</span>
+  </footer>
+
+  <script>
+    'use strict';
+    const EN_UI = {
+      'GuozhenServer': 'GuozhenServer',
+      '发现课程': 'Discover courses',
+      '← 返回首页': '← Back to home',
+      'EN': '中文',
+      '中文': 'EN',
+      'About Guozhen · GuozhenServer': 'About Guozhen · GuozhenServer',
+      '真实公开课数据开放平台 · 课程内容及播放由原平台提供': 'Open Course Data Platform · Course content and playback are provided by the original platforms',
+    };
+
+    const stored = localStorage.getItem('guozhen-language');
+    let lang = stored || 'zh';
+
+    function applyLang() {
+      const isEn = lang === 'en';
+      document.getElementById('htmlRoot').lang = isEn ? 'en' : 'zh-CN';
+      document.title = isEn
+        ? 'About Guozhen · Education should be a bridge to reality'
+        : '关于果真 · 教育应是通往真实的桥，而非幻觉的笼';
+      document.getElementById('zhContent').hidden = isEn;
+      document.getElementById('enContent').hidden = !isEn;
+      document.getElementById('langBtn').textContent = isEn ? '中文' : 'EN';
+      document.getElementById('navDiscover').textContent = isEn ? 'Discover courses' : '发现课程';
+      document.getElementById('backLink').textContent = isEn ? '← Back to home' : '← 返回首页';
+      document.getElementById('brandName').textContent = isEn ? 'GuozhenServer' : '果真Server';
+      document.getElementById('footerBrand').textContent = isEn ? 'GuozhenServer' : '果真Server';
+      document.getElementById('footerDesc').textContent = isEn
+        ? 'Open Course Data Platform · Course content and playback are provided by the original platforms'
+        : '真实公开课数据开放平台 · 课程内容及播放由原平台提供';
+      const fav = document.getElementById('faviconLink');
+      if (fav) fav.href = isEn ? '/logos/favicon-en.svg?v=20261129' : '/logos/favicon-zh.svg?v=20261129';
+    }
+
+    document.getElementById('langBtn').addEventListener('click', () => {
+      lang = lang === 'zh' ? 'en' : 'zh';
+      localStorage.setItem('guozhen-language', lang);
+      applyLang();
+    });
+
+    // 首次加载时同步语言
+    applyLang();
+  </script>
+</body>
+</html>

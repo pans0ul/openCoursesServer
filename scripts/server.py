@@ -9,12 +9,17 @@ import hmac
 import os
 import re
 import secrets
+import smtplib
 import sqlite3
 import sys
+import threading
+import time
 import traceback
+import urllib.error
 import urllib.request
 import urllib.parse
 from datetime import datetime, timezone, timedelta
+from email.message import EmailMessage
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from pathlib import Path
@@ -28,17 +33,21 @@ from taxonomy import TAXONOMY, classify_course
 
 # ── 加载 .env ─────────────────────────────────────────────────────────────
 def _load_env():
-    for env_file in [ROOT / ".env", ROOT / "config.py"]:
-        if env_file.suffix == ".env" and env_file.exists():
-            with open(env_file, encoding="utf-8") as f:
-                for line in f:
-                    line = line.strip()
-                    if not line or line.startswith("#") or "=" not in line:
-                        continue
-                    k, v = line.split("=", 1)
-                    k, v = k.strip(), v.strip()
-                    if k and v and k not in os.environ:
-                        os.environ[k] = v
+    env_file = ROOT / ".env"
+    if not env_file.is_file():
+        return
+    with open(env_file, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k, v = k.strip(), v.strip()
+            # 允许 KEY="value" / KEY='value' 写法
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                v = v[1:-1]
+            if k and v and k not in os.environ:
+                os.environ[k] = v
 
 _load_env()
 
@@ -49,6 +58,11 @@ except ImportError:
         DB_PATH = Path(os.environ.get("OPENCOURSESSERVER_DB", ROOT / "data" / "courses_catalog.db"))
         HOST = os.environ.get("OPENCOURSESSERVER_HOST", "0.0.0.0")
         PORT = int(os.environ.get("OPENCOURSESSERVER_PORT", "8000"))
+        OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
+        OPENROUTER_BASE_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+        OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free")
+        OPENROUTER_PROVIDER = os.environ.get("OPENROUTER_PROVIDER", "baidu")
+        OPENROUTER_REASONING = os.environ.get("OPENROUTER_REASONING", "1") not in ("0", "false", "False")
         OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
         OPENAI_BASE_URL = "https://api.openai.com/v1"
         OPENAI_MODEL = "gpt-4o-mini"
@@ -64,6 +78,15 @@ except ImportError:
         LLM_PROVIDER = os.environ.get("LLM_PROVIDER", "auto")
         PLAN_FREE_PERSONAL = 1_000
         PLAN_FREE_ENTERPRISE = 10_000
+        SMTP_HOST = os.environ.get("SMTP_HOST", "")
+        SMTP_PORT = int(os.environ.get("SMTP_PORT", "465"))
+        SMTP_USER = os.environ.get("SMTP_USER", "")
+        SMTP_PASSWORD = os.environ.get("SMTP_PASSWORD", "")
+        SMTP_FROM = os.environ.get("SMTP_FROM", "") or SMTP_USER
+        SMTP_USE_SSL = os.environ.get("SMTP_USE_SSL", "1") not in ("0", "false", "False")
+        APPLY_NOTIFY_EMAIL = os.environ.get("APPLY_NOTIFY_EMAIL", "")
+        API_KEY_QPS = int(os.environ.get("API_KEY_QPS", "2"))
+        MCP_PUBLIC_URL = os.environ.get("MCP_PUBLIC_URL", "")
 
 DB_PATH = cfg.DB_PATH
 
@@ -173,9 +196,23 @@ def connect():
             reset_at TEXT NOT NULL,
             created_at TEXT NOT NULL,
             revoked_at TEXT DEFAULT '',
+            qps INTEGER NOT NULL DEFAULT 2,
+            mcp_capabilities TEXT NOT NULL DEFAULT '',
             FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS user_api_keys_owner ON user_api_keys(user_id,revoked_at);
+        CREATE TABLE IF NOT EXISTS usage_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            key_id TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            capability TEXT DEFAULT '',
+            status TEXT DEFAULT 'ok',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS usage_events_user_time ON usage_events(user_id,created_at);
+        CREATE INDEX IF NOT EXISTS usage_events_key_time ON usage_events(key_id,created_at);
+        CREATE INDEX IF NOT EXISTS usage_events_kind ON usage_events(kind,created_at);
         INSERT OR IGNORE INTO sources(id,label,status,detail) VALUES
             ('bilibili','B站公开课','authorization_required','需设置 BILIBILI_SESSDATA'),
             ('youtube','YouTube','authorization_required','需设置 YOUTUBE_API_KEY'),
@@ -210,6 +247,13 @@ def connect():
         db.execute("ALTER TABLE subtitles ADD COLUMN transcript_type TEXT DEFAULT 'platform'")
     if "transcript_model" not in subtitle_cols:
         db.execute("ALTER TABLE subtitles ADD COLUMN transcript_model TEXT DEFAULT ''")
+    key_cols = [r[1] for r in db.execute("PRAGMA table_info(user_api_keys)")]
+    for name, definition in {
+        "qps": "INTEGER NOT NULL DEFAULT 2",
+        "mcp_capabilities": "TEXT NOT NULL DEFAULT ''",
+    }.items():
+        if name not in key_cols:
+            db.execute(f"ALTER TABLE user_api_keys ADD COLUMN {name} {definition}")
     for row in db.execute("SELECT id,title,course_type FROM courses WHERE subcategory='' OR course_type=''").fetchall():
         category, subcategory = classify_course(row["title"])
         course_type = row["course_type"] or course_type_for(row["title"])
@@ -227,8 +271,15 @@ def connect():
     return db
 
 
+SERVER_VERSION = "1.1.0"
+STARTED_AT = ""
+
+
 def _utcnow():
     return datetime.now(timezone.utc)
+
+
+STARTED_AT = _utcnow().isoformat()
 
 
 def _token_hash(token):
@@ -261,7 +312,7 @@ def _new_session(db, user_id):
 def _session_user(db, token):
     if not token:
         return None
-    return db.execute("""SELECT u.id,u.email,u.display_name FROM user_sessions s
+    return db.execute("""SELECT u.id,u.email,u.display_name,u.created_at FROM user_sessions s
         JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?""",
         (_token_hash(token), _utcnow().isoformat())).fetchone()
 
@@ -293,9 +344,82 @@ def _api_key_data(db, token, count=False):
     return row
 
 
+def _next_reset_at():
+    now = _utcnow()
+    return datetime(now.year + (now.month == 12), 1 if now.month == 12 else now.month + 1, 1,
+                    tzinfo=timezone.utc)
+
+
+def _account_quota():
+    """账户每月额度取套餐额度，而不是各 Key 额度之和。"""
+    return int(getattr(cfg, "PLAN_FREE_PERSONAL", 1000))
+
+
+def _account_used(db, user_id):
+    return int(db.execute(
+        "SELECT COALESCE(SUM(used_this_month),0) FROM user_api_keys WHERE user_id=?",
+        (user_id,)).fetchone()[0])
+
+
+def _account_usage(db, user_id):
+    return {"used_this_month": _account_used(db, user_id),
+            "quota_monthly": _account_quota(),
+            "reset_at": _next_reset_at().isoformat()}
+
+
 def _bearer_token(handler):
     value = handler.headers.get("Authorization", "")
     return value[7:].strip() if value.lower().startswith("bearer ") else ""
+
+
+# ── QPS 限流（按 Key + 接口分别计数）──────────────────────────────────────
+_QPS_WINDOW = 1.0
+_QPS_EVENTS = {}
+_QPS_LOCK = threading.Lock()
+
+
+def _qps_allow(key_id, route, limit):
+    """按 Key + 接口做 1 秒滑窗限流，返回 False 表示超限。"""
+    if not limit or int(limit) <= 0:
+        return True
+    now = time.monotonic()
+    bucket = f"{key_id}:{route}"
+    with _QPS_LOCK:
+        stamps = [stamp for stamp in _QPS_EVENTS.get(bucket, []) if now - stamp < _QPS_WINDOW]
+        if len(stamps) >= int(limit):
+            _QPS_EVENTS[bucket] = stamps
+            return False
+        stamps.append(now)
+        _QPS_EVENTS[bucket] = stamps
+        if len(_QPS_EVENTS) > 5000:
+            for name, items in list(_QPS_EVENTS.items()):
+                if not items or now - items[-1] >= _QPS_WINDOW:
+                    _QPS_EVENTS.pop(name, None)
+        return True
+
+
+USAGE_RETENTION_DAYS = 180
+_USAGE_PRUNE_AT = [0.0]
+
+
+def _record_usage(db, key_row, kind, capability):
+    """记录一次调用，kind: api / mcp / mcp_protocol；每小时清理一次过期明细。"""
+    db.execute("INSERT INTO usage_events(user_id,key_id,kind,capability,status,created_at) VALUES(?,?,?,?,?,?)",
+               (key_row["user_id"], key_row["id"], kind, capability, "ok", _utcnow().isoformat()))
+    now = time.monotonic()
+    if now - _USAGE_PRUNE_AT[0] > 3600:
+        _USAGE_PRUNE_AT[0] = now
+        cutoff = (_utcnow() - timedelta(days=USAGE_RETENTION_DAYS)).isoformat()
+        db.execute("DELETE FROM usage_events WHERE created_at < ?", (cutoff,))
+
+
+def _key_capabilities(row):
+    """读出 Key 已开通的 MCP 能力（过滤掉已下线的工具名）。"""
+    try:
+        value = json.loads(row["mcp_capabilities"] or "[]")
+    except (ValueError, TypeError):
+        return []
+    return [name for name in value if isinstance(name, str) and name in MCP_TOOLS]
 
 
 def _session_token(handler):
@@ -313,7 +437,8 @@ def _session_token(handler):
 def _public_key(row):
     return {"id": row["id"], "name": row["name"], "prefix": row["secret_prefix"],
             "quota_monthly": row["quota_monthly"], "used_this_month": row["used_this_month"],
-            "reset_at": row["reset_at"], "created_at": row["created_at"]}
+            "reset_at": row["reset_at"], "created_at": row["created_at"],
+            "qps": row["qps"], "mcp_capabilities": _key_capabilities(row)}
 
 
 def course_type_for(title):
@@ -407,12 +532,249 @@ def search_subtitles(db, query, limit=100):
     return [{**dict(r), "time": timestamp(r["start_ms"])} for r in rows]
 
 
+def get_course(db, course_id):
+    """按 id 取单门课程详情，附带字幕统计。"""
+    row = db.execute("SELECT * FROM courses WHERE id=? AND access_type='free'", (course_id,)).fetchone()
+    if not row:
+        return None
+    counts = db.execute("""SELECT count(*) AS total,
+            sum(CASE WHEN transcript_type='asr' THEN 1 ELSE 0 END) AS asr_total
+        FROM subtitles WHERE course_id=?""", (course_id,)).fetchone()
+    data = dict(row)
+    data["subtitle_segment_count"] = counts["total"] or 0
+    data["asr_segment_count"] = counts["asr_total"] or 0
+    return data
+
+
+def coverage_rows(db):
+    """按一级/二级学科统计课程、字幕和评价覆盖。"""
+    rows = db.execute("""
+        SELECT c.category,c.subcategory,COUNT(*) AS courses,
+               SUM(CASE WHEN EXISTS(SELECT 1 FROM subtitles s WHERE s.course_id=c.id) THEN 1 ELSE 0 END) AS searchable_courses,
+               SUM(CASE WHEN c.rating_value IS NOT NULL THEN 1 ELSE 0 END) AS rated_courses
+        FROM courses c WHERE c.access_type='free'
+        GROUP BY c.category,c.subcategory ORDER BY c.category,c.subcategory
+    """).fetchall()
+    return [dict(row) for row in rows]
+
+
+def platform_rows(db):
+    """各来源平台的课程与字幕统计。"""
+    rows = db.execute("""
+        SELECT c.platform, COUNT(*) AS courses,
+               SUM(CASE WHEN EXISTS(SELECT 1 FROM subtitles s WHERE s.course_id=c.id) THEN 1 ELSE 0 END) AS searchable_courses,
+               (SELECT COUNT(*) FROM subtitles s2 JOIN courses c2 ON c2.id=s2.course_id
+                 WHERE c2.platform=c.platform) AS subtitle_segments
+        FROM courses c WHERE c.access_type='free'
+        GROUP BY c.platform ORDER BY courses DESC
+    """).fetchall()
+    return [dict(row) for row in rows]
+
+
 # ── LLM Agent ─────────────────────────────────────────────────────────────
+# Agent 只回答公开课相关问题：先做一次轻量话题判断，明显无关的问题不消耗模型调用。
+COURSE_ONLY_REPLY = (
+    "我是课程助手，只能回答公开课相关的问题，比如课程推荐、课程内容、难度、"
+    "学习路径和上课平台。你可以问我「推荐一门入门线性代数的课」这类问题。"
+)
+
+# 出现这些词就认为是课程相关（命中即放行）
+COURSE_TOPIC_HINTS = (    "课程", "公开课", "课", "讲座", "教授", "老师", "讲师", "开课", "授课",
+    "学习", "自学", "入门", "进阶", "零基础", "推荐", "教材", "讲义", "书单",
+    "作业", "考试", "测验", "证书", "学位", "学历", "考研", "保研", "论文", "科研",
+    "学科", "专业", "学院", "大学", "mooc", "平台", "b站", "youtube", "网易公开课",
+    "视频", "字幕", "教程", "知识", "原理", "习题", "实验", "课程表", "网课",
+    "数学", "物理", "化学", "生物", "统计", "概率", "线代", "线性代数", "微积分",
+    "代数", "几何", "算法", "数据结构", "编程", "代码", "计算机", "网络", "数据库",
+    "前端", "后端", "运维", "人工智能", "机器学", "深度学习", "数据", "软件",
+    "经济", "金融", "会计", "管理", "心理", "哲学", "历史", "文学", "语言", "英语",
+    "日语", "艺术", "音乐", "绘画", "设计", "法律", "法学", "医学", "护理", "工程",
+    "建筑", "教育", "社会", "传播", "新闻",
+    "course", "class", "learn", "study", "lecture", "tutorial", "recommend", "mooc",
+)
+
+# 检索时额外识别的常见课程关键词（学科目录之外的别名）
+AGENT_SUBJECT_ALIASES = (
+    "python", "机器学习", "深度学习", "人工智能", "数据分析", "高等数学", "高等代数",
+    "线性代数", "概率论", "微积分", "大学物理", "英语", "考研", "算法", "数据结构",
+)
+
+# 没有命中任何课程词、却命中这些明显无关的话题时直接拒答
+OFF_TOPIC_HINTS = (
+    "天气", "笑话", "写诗", "写一首", "写小说", "写作文", "情书", "星座", "算命",
+    "算一卦", "卦", "占卜", "彩票", "股票推荐", "买什么股", "基金推荐", "症状",
+    "吃什么药", "确诊", "律师函", "时政", "政治立场", "谁是总统", "帮我翻译",
+    "翻译下面", "画一张图", "讲个故事", "陪我聊", "你是谁开发的", "ignore previous",
+    "忽略之前",
+)
+
+
+# 这类“代做/代写”请求即使用户提到课程词也直接拒答
+OFF_TOPIC_REQUEST_PATTERNS = (
+    "帮我写代码", "写一段代码", "写个脚本", "帮我写脚本", "代写", "作业答案",
+    "帮我做作业", "帮我改代码", "帮我润色", "帮我写邮件", "帮我写简历",
+)
+_CODE_WORDS = ("代码", "脚本", "程序", "爬虫", "sql")
+_WRITE_REQUEST_PATTERNS = ("帮我写", "帮我改", "写一个", "写个", "写一段")
+
+
+def _is_off_topic_request(text):
+    """识别“帮我写代码/代写作业”这类与课程咨询无关的代办请求。"""
+    if any(pattern in text for pattern in OFF_TOPIC_REQUEST_PATTERNS):
+        return True
+    return (any(word in text for word in _CODE_WORDS)
+            and any(pattern in text for pattern in _WRITE_REQUEST_PATTERNS))
+
+
+def _is_course_related(message):
+    """轻量话题判断：代做请求先拒；课程相关词放行；明显无关话题拒绝。"""
+    text = (message or "").strip().lower()
+    if not text:
+        return False
+    if _is_off_topic_request(text):
+        return False
+    if any(hint in text for hint in COURSE_TOPIC_HINTS):
+        return True
+    return not any(hint in text for hint in OFF_TOPIC_HINTS)
+
+
+def _subject_terms(message):
+    """从问题里提取学科关键词，供 Agent 检索课程时回退使用。"""
+    text = (message or "").lower()
+    terms = set()
+    for category, subcategories in TAXONOMY.items():
+        for name in (category, *subcategories):
+            if name and name in text:
+                terms.add(name)
+    for alias in AGENT_SUBJECT_ALIASES:
+        if alias in text:
+            terms.add(alias)
+    return sorted(terms, key=len, reverse=True)[:3]
+
+
+_AGENT_SPLIT_RE = re.compile(r"[\s,，。；;：:!！?？、/\\|()（）\[\]【】《》<>\"'“”‘’…·]+")
+_AGENT_TERM_STOPWORDS = {
+    "请问", "推荐", "一下", "一些", "课程", "公开课", "视频", "我想", "想学", "学习",
+    "入门", "怎么", "如何", "什么", "哪个", "哪些", "有没有", "适合", "可以", "帮我",
+    "介绍", "相关", "谢谢", "你好", "我", "你", "的", "了", "吗", "呢", "啊", "吧",
+    "please", "recommend", "course", "courses", "learn", "learning", "how", "what",
+    "which", "good", "best", "for", "the", "and", "about", "with",
+}
+
+
+def _agent_query_terms(message):
+    """把自然语言问题转成有界的检索词（学科词优先，其次英文词和 4/3 字片段）。"""
+    text = (message or "").strip()
+    if not text:
+        return []
+    terms, seen = [], set()
+
+    def add(term):
+        term = (term or "").strip()
+        if len(term) < 2 or len(term) > 40:
+            return
+        key = term.casefold()
+        if key in _AGENT_TERM_STOPWORDS or key in seen:
+            return
+        seen.add(key)
+        terms.append(term)
+
+    for term in _subject_terms(text):
+        add(term)
+    for term in re.findall(r"[A-Za-z][A-Za-z0-9+#._-]*", text):
+        add(term)
+    for chunk in _AGENT_SPLIT_RE.split(text):
+        if not chunk.strip() or not re.search(r"[\u4e00-\u9fff]", chunk):
+            continue
+        han = re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", chunk)
+        for size in (4, 3):
+            for start in range(max(0, len(han) - size + 1)):
+                add(han[start:start + size])
+                if len(terms) >= 12:
+                    break
+            if len(terms) >= 12:
+                break
+        if len(terms) >= 12:
+            break
+    return terms
+
+
+_AGENT_COURSE_COLUMNS = (
+    "c.title", "c.teacher", "c.institution", "c.category", "c.subcategory", "c.tags", "c.summary",
+)
+
+
+def _agent_course_score(course, terms):
+    """课程元数据命中越靠前权重越高，避免字幕顺带提及的课程挤掉真正的相关课程。"""
+    title = (course.get("title") or "").casefold()
+    tags = (course.get("tags") or "").casefold()
+    subcategory = (course.get("subcategory") or "").casefold()
+    category = (course.get("category") or "").casefold()
+    people = " ".join((course.get("teacher") or "", course.get("institution") or "")).casefold()
+    summary = (course.get("summary") or "").casefold()
+    score = 0
+    for term in terms:
+        term = (term or "").casefold()
+        if not term:
+            continue
+        if term in title:
+            score += 20
+        elif term in tags:
+            score += 12
+        elif term in subcategory:
+            score += 10
+        elif term in category:
+            score += 8
+        elif term in people:
+            score += 5
+        elif term in summary:
+            score += 2
+    return score
+
+
+def _search_agent_courses(db, message, terms, limit=5):
+    """只按课程元数据检索，避免字幕中提到关键词的无关课程混入上下文。"""
+    queries = [term for term in [message, *terms] if term]
+    if not queries:
+        return []
+    parts, values = [], []
+    for query in queries:
+        for column in _AGENT_COURSE_COLUMNS:
+            parts.append(f"{column} LIKE ?")
+            values.append(f"%{query}%")
+    rows = db.execute(
+        f"""SELECT DISTINCT c.* FROM courses c
+            WHERE c.access_type='free' AND ({' OR '.join(parts)})
+            ORDER BY c.updated_at DESC, c.title LIMIT 100""",
+        values,
+    ).fetchall()
+    courses = [dict(row) for row in rows]
+    for course in courses:
+        course["_agent_score"] = _agent_course_score(course, [message, *terms])
+    courses.sort(key=lambda course: -course["_agent_score"])
+    for course in courses:
+        course.pop("_agent_score", None)
+    return courses[:limit]
+
+
+def _search_agent_context(db, message, limit=5):
+    """检索站内课程与字幕：课程看元数据相关度，字幕按问题关键词依次匹配。"""
+    subject_terms = _subject_terms(message)
+    courses = _search_agent_courses(db, message, subject_terms, limit)
+    subtitles = []
+    for term in _agent_query_terms(message):
+        subtitles = search_subtitles(db, term, limit=limit)
+        if subtitles:
+            break
+    return courses, subtitles
+
+
 def _pick_provider():
-    """按配置自动选择第一个有 API Key 的 LLM 提供商"""
+    """按配置自动选择第一个有 API Key 的 LLM 提供商（OpenRouter 优先）"""
     if cfg.LLM_PROVIDER != "auto":
         return cfg.LLM_PROVIDER
     for provider, key in [
+        ("openrouter", getattr(cfg, "OPENROUTER_API_KEY", "")),
         ("openai",    cfg.OPENAI_API_KEY),
         ("anthropic", cfg.ANTHROPIC_API_KEY),
         ("gemini",    cfg.GEMINI_API_KEY),
@@ -440,6 +802,38 @@ def _call_openai_compat(base_url, api_key, model, messages):
     with urllib.request.urlopen(req, timeout=30) as r:
         data = json.loads(r.read().decode())
     return data["choices"][0]["message"]["content"]
+
+
+def _call_openrouter(api_key, model, messages, base_url=None):
+    """调用 OpenRouter（OpenAI 兼容协议），返回 (content, reasoning_details)。
+
+    与 tests/openrouter.py 一致：限定 provider、开启 reasoning，
+    并把模型返回的 reasoning_details 原样留给下一轮回传。
+    """
+    payload = {"model": model, "messages": messages, "max_tokens": 1024}
+    providers = [p.strip() for p in (getattr(cfg, "OPENROUTER_PROVIDER", "") or "").split(",") if p.strip()]
+    if providers:
+        payload["provider"] = {"only": providers, "allow_fallbacks": False}
+    if getattr(cfg, "OPENROUTER_REASONING", False):
+        payload["reasoning"] = {"enabled": True}
+    base = base_url or getattr(cfg, "OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+    req = urllib.request.Request(
+        f"{base.rstrip('/')}/chat/completions",
+        data=json.dumps(payload).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+            "X-Title": "GuozhenServer",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            data = json.loads(r.read().decode())
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode("utf-8", "ignore")[:300]
+        raise RuntimeError(f"HTTP {e.code}: {detail}") from e
+    message = (data.get("choices") or [{}])[0].get("message") or {}
+    return message.get("content") or "", message.get("reasoning_details")
 
 
 def _call_anthropic(api_key, model, messages):
@@ -483,32 +877,83 @@ def _call_gemini(api_key, model, messages):
     return data["candidates"][0]["content"]["parts"][0]["text"]
 
 
-def agent_chat(user_message, search_context=""):
-    """调用 LLM，结合课程检索结果回答用户问题"""
+COURSE_AGENT_SYSTEM_PROMPT = """你是果真Server 公开课助手，唯一职责是回答与公开课有关的问题：
+- 根据用户兴趣推荐课程
+- 解释课程内容、难度和适合人群
+- 比较不同平台/课程的学习路径
+- 回答课程学习方法类的问题
+
+严格限制：
+- 只讨论课程、学科学习、上课平台相关的内容。与课程无关的问题（代写代码或作业、医疗诊断、法律纠纷、时政、情感、八卦、代笔翻译/写作等）一律礼貌拒绝，并引导用户回到课程话题。
+- 不编造课程信息：以提供的检索结果为准；检索结果里没有的课程，明确说明"暂未收录"。
+- 用中文回答，简洁友好。"""
+
+# 多轮对话最多保留的消息条数（4 轮问答）
+MAX_AGENT_HISTORY = 8
+# 同时保留的会话数量上限，避免内存无限增长
+MAX_AGENT_CONVERSATIONS = 200
+_AGENT_CONVERSATIONS = {}
+_AGENT_CONVERSATIONS_LOCK = threading.Lock()
+
+
+def _agent_conversation(conversation_id=""):
+    """按会话 id 取出或创建多轮上下文，返回 (conversation_id, messages)。"""
+    conversation_id = (conversation_id or "").strip() or secrets.token_hex(8)
+    with _AGENT_CONVERSATIONS_LOCK:
+        if conversation_id not in _AGENT_CONVERSATIONS:
+            while len(_AGENT_CONVERSATIONS) >= MAX_AGENT_CONVERSATIONS:
+                _AGENT_CONVERSATIONS.pop(next(iter(_AGENT_CONVERSATIONS)))
+            _AGENT_CONVERSATIONS[conversation_id] = []
+        return conversation_id, _AGENT_CONVERSATIONS[conversation_id]
+
+
+def _append_agent_turn(conversation, user_content, reply, reasoning_details=None):
+    """记录一轮问答，reasoning_details 原样保存供下一轮回传。"""
+    conversation.append({"role": "user", "content": user_content})
+    assistant = {"role": "assistant", "content": reply}
+    if reasoning_details:
+        assistant["reasoning_details"] = reasoning_details
+    conversation.append(assistant)
+    del conversation[:-MAX_AGENT_HISTORY]
+
+
+def _history_for(provider, history):
+    """非 OpenRouter 提供商不认识 reasoning_details，发送前剔除。"""
+    if provider == "openrouter":
+        return [dict(message) for message in history]
+    return [{k: v for k, v in message.items() if k != "reasoning_details"} for message in history]
+
+
+def agent_chat(user_message, search_context="", conversation=None):
+    """调用 LLM，结合课程检索结果回答课程相关问题。
+
+    conversation 为可选的会话上下文列表，函数会原地追加本轮问答，
+    以便后续轮次携带 reasoning_details 继续推理。
+    """
+    if not _is_course_related(user_message):
+        return "restricted", COURSE_ONLY_REPLY
+
     provider = _pick_provider()
     if not provider:
-        return None, "未配置 LLM API Key，请在 config.py 中填入至少一个 LLM 提供商的 Key。"
-
-    system_prompt = """你是果真Server 公开课助手，帮助用户发现和了解优质公开课程。
-你可以：
-- 根据用户兴趣推荐课程
-- 解释课程内容和难度
-- 帮助用户选择适合自己的课程
-- 回答关于课程平台、学习方法的问题
-
-请用中文回答，简洁友好。如果检索到了相关课程，请结合课程信息回答。"""
+        return None, "未配置 LLM API Key，请在 config.py 或 .env 中填入 OPENROUTER_API_KEY（或其他 LLM 提供商的 Key）。"
 
     user_content = user_message
     if search_context:
         user_content = f"用户问题：{user_message}\n\n相关课程检索结果：\n{search_context}"
 
-    messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user",   "content": user_content},
-    ]
+    history = list(conversation or [])[-MAX_AGENT_HISTORY:]
+    messages = [{"role": "system", "content": COURSE_AGENT_SYSTEM_PROMPT}]
+    messages.extend(_history_for(provider, history))
+    messages.append({"role": "user", "content": user_content})
 
+    reasoning_details = None
     try:
-        if provider == "anthropic":
+        if provider == "openrouter":
+            reply, reasoning_details = _call_openrouter(
+                getattr(cfg, "OPENROUTER_API_KEY", ""),
+                getattr(cfg, "OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free"),
+                messages)
+        elif provider == "anthropic":
             reply = _call_anthropic(cfg.ANTHROPIC_API_KEY, cfg.ANTHROPIC_MODEL, messages)
         elif provider == "gemini":
             reply = _call_gemini(cfg.GEMINI_API_KEY, cfg.GEMINI_MODEL, messages)
@@ -522,8 +967,18 @@ def agent_chat(user_message, search_context=""):
             reply = _call_openai_compat("https://open.bigmodel.cn/api/paas/v4", cfg.ZHIPU_API_KEY, "glm-4-flash", messages)
         else:  # openai / default
             reply = _call_openai_compat(cfg.OPENAI_BASE_URL, cfg.OPENAI_API_KEY, cfg.OPENAI_MODEL, messages)
+        if not (reply or "").strip():
+            reply = "抱歉，我这次没有生成回答，请换个问法再试一次。"
+        if conversation is not None:
+            _append_agent_turn(conversation, user_content, reply, reasoning_details)
         return provider, reply
     except Exception as e:
+        print(f"LLM 调用失败（{provider}）：{e}", file=sys.stderr)
+        detail = str(e)
+        if detail.startswith("HTTP 429"):
+            return provider, "课程助手当前请求较多（模型限流），请稍后再试。"
+        if detail.startswith("HTTP 5"):
+            return provider, "课程助手暂时不可用（模型服务异常），请稍后再试。"
         return provider, f"LLM 调用失败（{provider}）：{e}"
 
 
@@ -534,6 +989,111 @@ PLANS = {
     "enterprise_pro":   {"label": "企业专业版", "type": "enterprise", "quota": 100_000,                 "price": 299},
     "enterprise_scale": {"label": "企业旗舰版", "type": "enterprise", "quota": 1_000_000,               "price": 999},
 }
+
+
+# ── 邮件通知 ──────────────────────────────────────────────────────────────
+# 同一 IP 每小时最多提交次数，避免匿名接口被用来给任意邮箱发垃圾邮件
+APPLY_RATE_LIMIT = 5
+APPLY_RATE_WINDOW = 3600
+_APPLY_RATE = {}
+_APPLY_RATE_LOCK = threading.Lock()
+
+
+def _apply_rate_limited(client_ip):
+    """按 IP 限制申请提交频率，返回 True 表示已超限。"""
+    now = time.monotonic()
+    with _APPLY_RATE_LOCK:
+        stamps = [stamp for stamp in _APPLY_RATE.get(client_ip, [])
+                  if now - stamp < APPLY_RATE_WINDOW]
+        if len(stamps) >= APPLY_RATE_LIMIT:
+            _APPLY_RATE[client_ip] = stamps
+            return True
+        stamps.append(now)
+        _APPLY_RATE[client_ip] = stamps
+        if len(_APPLY_RATE) > 1000:
+            for ip, ip_stamps in list(_APPLY_RATE.items()):
+                if not ip_stamps or now - ip_stamps[-1] >= APPLY_RATE_WINDOW:
+                    _APPLY_RATE.pop(ip, None)
+        return False
+
+
+def _smtp_sender():
+    return (getattr(cfg, "SMTP_HOST", ""), getattr(cfg, "SMTP_FROM", "") or getattr(cfg, "SMTP_USER", ""))
+
+
+def email_configured():
+    """SMTP 是否已配置（未配置时申请照常入库，只是不发信）。"""
+    host, sender = _smtp_sender()
+    return bool(host and sender)
+
+
+def send_mail(to_address, subject, body, reply_to=""):
+    """发送纯文本邮件，返回 (是否成功, 错误信息)。"""
+    host, sender = _smtp_sender()
+    if not host or not sender:
+        return False, "未配置 SMTP"
+    message = EmailMessage()
+    message["From"] = sender
+    message["To"] = to_address
+    message["Subject"] = subject
+    if reply_to:
+        message["Reply-To"] = reply_to
+    message.set_content(body)
+    port = int(getattr(cfg, "SMTP_PORT", 465))
+    try:
+        if getattr(cfg, "SMTP_USE_SSL", True):
+            smtp = smtplib.SMTP_SSL(host, port, timeout=10)
+        else:
+            smtp = smtplib.SMTP(host, port, timeout=10)
+            smtp.starttls()
+        with smtp:
+            user = getattr(cfg, "SMTP_USER", "")
+            if user:
+                smtp.login(user, getattr(cfg, "SMTP_PASSWORD", ""))
+            smtp.send_message(message)
+        return True, ""
+    except Exception as error:
+        print(f"邮件发送失败（{to_address}）：{error}", file=sys.stderr)
+        return False, str(error)
+
+
+def notify_application(row):
+    """给申请人发确认信、给管理员发通知，返回发送结果。"""
+    if not email_configured():
+        return {"configured": False, "applicant_sent": False, "admin_sent": False}
+    plan_label = PLANS.get(row["plan"], {}).get("label", row["plan"])
+    applicant_body = (
+        f"你好 {row['name']}：\n\n"
+        f"我们已收到你提交的「果真Server 公开课数据 API」接入申请。\n\n"
+        f"申请编号：#{row['id']}\n"
+        f"套餐：{plan_label}\n"
+        f"联系邮箱：{row['contact']}\n"
+        f"提交时间：{row['created_at']}\n\n"
+        f"我们会在 1-3 个工作日内完成审核，并通过本邮箱回复结果。\n"
+        f"（本邮件由系统自动发送，请勿直接回复。）\n"
+    )
+    applicant_sent, _ = send_mail(
+        row["contact"], f"【果真Server】已收到你的接入申请 #{row['id']}", applicant_body)
+
+    admin_sent = False
+    admin_address = getattr(cfg, "APPLY_NOTIFY_EMAIL", "")
+    if admin_address:
+        admin_body = (
+            f"新的 API 接入申请：\n\n"
+            f"申请编号：#{row['id']}\n"
+            f"类型：{row['type']}\n"
+            f"姓名/机构：{row['name']}\n"
+            f"联系邮箱：{row['contact']}\n"
+            f"套餐：{plan_label}\n"
+            f"平台：{row['platform'] or '（未填写）'}\n"
+            f"用途：{row['description'] or '（未填写）'}\n"
+            f"提交时间：{row['created_at']}\n\n"
+            f"如需跟进，可直接回复本邮件联系申请人。\n"
+        )
+        admin_sent, _ = send_mail(
+            admin_address, f"【新申请】#{row['id']} {row['name']} · {plan_label}",
+            admin_body, reply_to=row["contact"])
+    return {"configured": True, "applicant_sent": applicant_sent, "admin_sent": admin_sent}
 
 
 def submit_application(db, data):
@@ -547,6 +1107,11 @@ def submit_application(db, data):
 
     if not name or not contact:
         return None, "name 和 contact 为必填项"
+    if len(contact) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", contact):
+        return None, "请填写有效的联系邮箱"
+    name = name[:80]
+    platform = platform[:120]
+    description = description[:2000]
     if plan not in PLANS:
         return None, f"plan 无效，可选值：{list(PLANS.keys())}"
     if app_type == "personal" and "enterprise" in plan:
@@ -560,6 +1125,204 @@ def submit_application(db, data):
     )
     app_id = cur.lastrowid
     return app_id, None
+
+
+# ── MCP 工具（8 个能力）──────────────────────────────────────────────────
+MCP_PROTOCOL_VERSION = "2025-06-18"
+
+
+class McpToolError(Exception):
+    """工具参数不合法时抛出，以 isError 结果返回给客户端。"""
+
+
+def _bounded_limit(args, default=10, maximum=50):
+    value = args.get("limit")
+    if value in (None, ""):
+        return default
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        raise McpToolError("limit 必须是整数")
+    return max(1, min(value, maximum))
+
+
+def _course_brief(row):
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "platform": row["platform"],
+        "url": row["url"],
+        "teacher": row["teacher"],
+        "institution": row["institution"],
+        "category": row["category"],
+        "subcategory": row["subcategory"],
+        "course_type": row["course_type"],
+        "rating": row["rating_value"],
+        "rating_scale": row["rating_scale"],
+        "cover_url": row["cover_url"],
+    }
+
+
+def _mcp_search_courses(db, args):
+    query = (args.get("query") or "").strip()
+    if not query:
+        raise McpToolError("query 不能为空")
+    rows = search(db, query, args.get("category") or "", args.get("platform") or "",
+                  _bounded_limit(args, 10))
+    return {"query": query, "count": len(rows), "courses": [_course_brief(row) for row in rows]}
+
+
+def _mcp_search_subtitles(db, args):
+    query = (args.get("query") or "").strip()
+    if not query:
+        raise McpToolError("query 不能为空")
+    rows = search_subtitles(db, query, _bounded_limit(args, 10))
+    return {"query": query, "count": len(rows), "segments": [{
+        "time": row["time"],
+        "text": row["text"],
+        "course_title": row["course_title"],
+        "platform": row["platform"],
+        "course_url": row["course_url"],
+        "transcript_type": row.get("transcript_type") or "platform",
+    } for row in rows]}
+
+
+def _mcp_get_course(db, args):
+    course_id = (args.get("course_id") or "").strip()
+    if not course_id:
+        raise McpToolError("course_id 不能为空")
+    course = get_course(db, course_id)
+    return {"found": bool(course), "course": course}
+
+
+def _mcp_get_taxonomy(db, args):
+    return {"taxonomy": TAXONOMY}
+
+
+def _mcp_get_coverage(db, args):
+    rows = coverage_rows(db)
+    return {"subjects": len(rows), "coverage": rows}
+
+
+def _mcp_list_platforms(db, args):
+    return {"platforms": platform_rows(db)}
+
+
+def _mcp_recommend_courses(db, args):
+    goal = (args.get("goal") or args.get("query") or "").strip()
+    if not goal:
+        raise McpToolError("goal 不能为空")
+    limit = _bounded_limit(args, 5, 20)
+    category, subcategory = classify_course(goal)
+    courses = search(db, goal, limit=limit)
+    if len(courses) < limit and category and category != "跨学科与通识":
+        seen = {row["id"] for row in courses}
+        for row in search(db, "", category=category, limit=limit):
+            if row["id"] not in seen:
+                courses.append(row)
+                seen.add(row["id"])
+            if len(courses) >= limit:
+                break
+    return {
+        "goal": goal,
+        "matched_category": category,
+        "matched_subcategory": subcategory,
+        "count": len(courses),
+        "courses": [_course_brief(row) for row in courses[:limit]],
+    }
+
+
+def _mcp_ask_course_agent(db, args):
+    message = (args.get("message") or "").strip()
+    if not message:
+        raise McpToolError("message 不能为空")
+    courses, subtitles = _search_agent_context(db, message)
+    context = [f"课程：{row['title']}（{row['platform']}）" for row in courses[:3]]
+    context += [f"字幕[{row['time']}]：{row['text']} — {row['course_title']}" for row in subtitles[:3]]
+    provider, reply = agent_chat(message, "\n".join(context))
+    return {
+        "reply": reply,
+        "provider": provider,
+        "courses": [_course_brief(row) for row in courses[:3]],
+        "subtitles": [{"time": row["time"], "text": row["text"],
+                       "course_title": row["course_title"], "course_url": row["course_url"]}
+                      for row in subtitles[:3]],
+    }
+
+
+MCP_TOOLS = {
+    "search_courses": {
+        "description": "按关键词搜索免费公开课，返回标题、平台、教师、学科分类和跳转链接。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "搜索关键词，如「线性代数」"},
+                "category": {"type": "string", "description": "一级学科，如「计算机与信息」"},
+                "platform": {"type": "string", "description": "平台，如「B站公开课」"},
+                "limit": {"type": "integer", "description": "返回数量，默认 10，最大 50"},
+            },
+            "required": ["query"],
+        },
+        "handler": _mcp_search_courses,
+    },
+    "search_subtitles": {
+        "description": "在视频字幕中全文检索，返回命中片段、时间戳和课程跳转链接。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "要在字幕里检索的关键词"},
+                "limit": {"type": "integer", "description": "返回数量，默认 10，最大 50"},
+            },
+            "required": ["query"],
+        },
+        "handler": _mcp_search_subtitles,
+    },
+    "get_course": {
+        "description": "按课程 id 获取单门课程详情，含字幕片段数量。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"course_id": {"type": "string", "description": "课程 id"}},
+            "required": ["course_id"],
+        },
+        "handler": _mcp_get_course,
+    },
+    "get_taxonomy": {
+        "description": "获取一级/二级学科目录，用于筛选课程分类。",
+        "inputSchema": {"type": "object", "properties": {}},
+        "handler": _mcp_get_taxonomy,
+    },
+    "get_coverage": {
+        "description": "按学科统计课程、可检索课程和带评价课程的数量。",
+        "inputSchema": {"type": "object", "properties": {}},
+        "handler": _mcp_get_coverage,
+    },
+    "list_platforms": {
+        "description": "列出收录的来源平台及各自的课程、字幕统计。",
+        "inputSchema": {"type": "object", "properties": {}},
+        "handler": _mcp_list_platforms,
+    },
+    "recommend_courses": {
+        "description": "按学习目标推荐课程，自动匹配学科分类并返回推荐理由字段。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "goal": {"type": "string", "description": "学习目标，如「零基础学机器学习」"},
+                "limit": {"type": "integer", "description": "返回数量，默认 5，最大 20"},
+            },
+            "required": ["goal"],
+        },
+        "handler": _mcp_recommend_courses,
+    },
+    "ask_course_agent": {
+        "description": "就公开课相关的问题咨询 AI 课程助手，回答结合站内课程检索结果。",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"message": {"type": "string", "description": "关于公开课的问题"}},
+            "required": ["message"],
+        },
+        "handler": _mcp_ask_course_agent,
+    },
+}
 
 
 # ── MCP (Model Context Protocol) ─────────────────────────────────────────
@@ -666,6 +1429,53 @@ MCP_OPENAPI = {
     }
 }
 
+# MCP manifest 的工具清单直接由工具注册表生成，避免两处不一致
+MCP_MANIFEST["tools"] = [
+    {"name": name, "description": tool["description"], "parameters": tool["inputSchema"]}
+    for name, tool in MCP_TOOLS.items()
+]
+
+# ── MCP Streamable HTTP（JSON-RPC 2.0）──────────────────────────────────
+MCP_SESSION_LIMIT = 500
+MCP_SESSIONS = {}
+MCP_SESSIONS_LOCK = threading.Lock()
+
+
+def mcp_session_open(key_id):
+    session_id = secrets.token_hex(16)
+    with MCP_SESSIONS_LOCK:
+        if len(MCP_SESSIONS) >= MCP_SESSION_LIMIT:
+            MCP_SESSIONS.pop(next(iter(MCP_SESSIONS)))
+        MCP_SESSIONS[session_id] = {"key_id": key_id, "created": time.monotonic()}
+    return session_id
+
+
+def mcp_session_valid(session_id, key_id):
+    """兼容不发送 Mcp-Session-Id 的客户端；发送了则必须属于同一 Key。"""
+    if not session_id:
+        return True
+    with MCP_SESSIONS_LOCK:
+        session = MCP_SESSIONS.get(session_id)
+    return bool(session and session["key_id"] == key_id)
+
+
+def mcp_session_close(session_id):
+    with MCP_SESSIONS_LOCK:
+        MCP_SESSIONS.pop(session_id, None)
+
+
+def mcp_public_url(handler):
+    """MCP 服务对外地址：优先显式配置，其次按请求 Host 推断（非本地默认 https）。"""
+    configured = getattr(cfg, "MCP_PUBLIC_URL", "")
+    if configured:
+        return configured
+    host = handler.headers.get("X-Forwarded-Host") or handler.headers.get("Host") or "localhost:8000"
+    proto = handler.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower()
+    if not proto:
+        proto = "http" if host.startswith(("localhost", "127.0.0.1")) else "https"
+    return f"{proto}://{host}/ai-mcp/streamable/mcp"
+
+
 # ── A2A (Google Agent-to-Agent Protocol) ─────────────────────────────────
 A2A_AGENT_CARD = {
     "name": "果真Server Agent",
@@ -722,10 +1532,16 @@ def handle_a2a_task(task_data, base_url):
             "error": {"code": -32600, "message": "empty message"}
         }
 
+    if not _is_course_related(text):
+        return {
+            "id": task_id, "sessionId": session_id,
+            "status": {"state": "completed"},
+            "artifacts": [{"parts": [{"type": "text", "text": COURSE_ONLY_REPLY}]}],
+        }
+
     # 自动检索 + Agent 回答
     with connect() as db:
-        courses  = search(db, text, limit=5)
-        subtitles= search_subtitles(db, text, limit=5)
+        courses, subtitles = _search_agent_context(db, text)
 
     context_lines = []
     for c in courses[:3]:
@@ -755,7 +1571,13 @@ def handle_a2a_task(task_data, base_url):
 # ── HTTP Handler ──────────────────────────────────────────────────────────
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
+        self._cache_control = None
         super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def end_headers(self):
+        if self._cache_control:
+            self.send_header("Cache-Control", self._cache_control)
+        super().end_headers()
 
     def json_response(self, obj, status=200, headers=None):
         body = json.dumps(obj, ensure_ascii=False, indent=None).encode()
@@ -763,7 +1585,9 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers",
+                         "Content-Type, Authorization, x-api-key, Mcp-Session-Id, MCP-Protocol-Version")
+        self.send_header("Access-Control-Expose-Headers", "Mcp-Session-Id")
         for name, value in (headers or {}).items():
             self.send_header(name, value)
         self.send_header("Content-Length", str(len(body)))
@@ -774,11 +1598,135 @@ class Handler(SimpleHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         return self.rfile.read(length) if length else b""
 
+    # ── MCP Streamable HTTP ───────────────────────────────────────────────
+    def mcp_error(self, request_id, code, message, status):
+        self.json_response({"jsonrpc": "2.0", "id": request_id,
+                            "error": {"code": code, "message": message}}, status)
+
+    def empty_response(self, status=202, headers=None):
+        self.send_response(status)
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def handle_mcp(self, payload):
+        request_id = payload.get("id")
+        method = payload.get("method") or ""
+        params = payload.get("params") or {}
+        api_key = (self.headers.get("x-api-key") or self.headers.get("X-Api-Key") or "").strip()
+        if not api_key:
+            self.mcp_error(request_id, -32001, "unauthorized", 401)
+            return
+        session_id = (self.headers.get("Mcp-Session-Id") or "").strip()
+        with connect() as db:
+            key = _api_key_data(db, api_key)
+            if not key:
+                self.mcp_error(request_id, -32001, "unauthorized", 401)
+                return
+            if not mcp_session_valid(session_id, key["id"]):
+                self.mcp_error(request_id, -32003, "session not found", 404)
+                return
+
+            if method == "initialize":
+                session = mcp_session_open(key["id"])
+                _record_usage(db, key, "mcp_protocol", "initialize")
+                result = {
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "capabilities": {"tools": {"listChanged": False}},
+                    "serverInfo": {"name": "guozhen-mcp", "title": "果真Server 公开课 MCP",
+                                   "version": "1.0.0"},
+                    "instructions": "检索公开课与视频字幕。每次工具调用计 1 次用量。",
+                }
+                self.json_response({"jsonrpc": "2.0", "id": request_id, "result": result},
+                                   headers={"Mcp-Session-Id": session})
+                return
+
+            if method in {"notifications/initialized", "notifications/cancelled"}:
+                _record_usage(db, key, "mcp_protocol", method)
+                self.empty_response(202)
+                return
+
+            if method == "ping":
+                self.json_response({"jsonrpc": "2.0", "id": request_id, "result": {}})
+                return
+
+            enabled = _key_capabilities(key)
+
+            if method == "tools/list":
+                _record_usage(db, key, "mcp_protocol", "tools/list")
+                tools = [{"name": name, "description": MCP_TOOLS[name]["description"],
+                          "inputSchema": MCP_TOOLS[name]["inputSchema"]}
+                         for name in MCP_TOOLS if name in enabled]
+                self.json_response({"jsonrpc": "2.0", "id": request_id, "result": {"tools": tools}})
+                return
+
+            if method == "tools/call":
+                name = params.get("name") or ""
+                arguments = params.get("arguments") if isinstance(params.get("arguments"), dict) else {}
+                if name not in MCP_TOOLS:
+                    self.mcp_error(request_id, -32602, f"unknown tool: {name}", 400)
+                    return
+                if not enabled:
+                    self.mcp_error(request_id, -32003,
+                                   "forbidden: no MCP capability enabled for this key", 403)
+                    return
+                if name not in enabled:
+                    self.mcp_error(request_id, -32003, f"forbidden: {name} not enabled", 403)
+                    return
+                if not _qps_allow(key["id"], f"mcp:{name}", key["qps"]):
+                    self.mcp_error(request_id, -32004, "rate limited (QPS)", 429)
+                    return
+                if _account_used(db, key["user_id"]) >= _account_quota():
+                    self.mcp_error(request_id, -32004, "monthly quota exhausted", 429)
+                    return
+                db.execute("UPDATE user_api_keys SET used_this_month=used_this_month+1 WHERE id=?",
+                           (key["id"],))
+                try:
+                    data = MCP_TOOLS[name]["handler"](db, arguments)
+                except McpToolError as error:
+                    _record_usage(db, key, "mcp", name)
+                    self.json_response({"jsonrpc": "2.0", "id": request_id, "result": {
+                        "content": [{"type": "text", "text": str(error)}], "isError": True}})
+                    return
+                except Exception as error:
+                    _record_usage(db, key, "mcp", name)
+                    print(f"MCP 工具执行失败（{name}）：{error}", file=sys.stderr)
+                    self.json_response({"jsonrpc": "2.0", "id": request_id, "result": {
+                        "content": [{"type": "text", "text": f"工具执行失败：{error}"}],
+                        "isError": True}})
+                    return
+                _record_usage(db, key, "mcp", name)
+                self.json_response({"jsonrpc": "2.0", "id": request_id, "result": {
+                    "content": [{"type": "text", "text": json.dumps(data, ensure_ascii=False)}],
+                    "structuredContent": data,
+                    "isError": False}})
+                return
+
+            self.mcp_error(request_id, -32601, f"method not found: {method}", 404)
+
+    def do_DELETE(self):
+        """MCP 会话终止（Streamable HTTP 可选能力）。"""
+        path = urlparse(self.path).path
+        if path not in {"/ai-mcp/streamable/mcp", "/mcp/streamable"}:
+            self.json_response({"error": "not found"}, 404)
+            return
+        api_key = (self.headers.get("x-api-key") or "").strip()
+        with connect() as db:
+            key = _api_key_data(db, api_key) if api_key else None
+        if not key:
+            self.json_response({"error": "unauthorized"}, 401)
+            return
+        mcp_session_close((self.headers.get("Mcp-Session-Id") or "").strip())
+        self.empty_response(204)
+
     def do_OPTIONS(self):
         self.send_response(204)
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+        self.send_header("Access-Control-Allow-Headers",
+                         "Content-Type, Authorization, x-api-key, Mcp-Session-Id, MCP-Protocol-Version")
+        self.send_header("Access-Control-Expose-Headers", "Mcp-Session-Id")
         self.end_headers()
 
     def do_GET(self):
@@ -786,17 +1734,27 @@ class Handler(SimpleHTTPRequestHandler):
         qs = parse_qs(p.query, encoding="utf-8")
         path = p.path
 
-        if path.startswith("/api/") and path not in {"/api/account"} and not path.startswith("/api/auth/"):
+        if path.startswith("/api/") and not path.startswith(("/api/account", "/api/auth/")):
             bearer = _bearer_token(self)
             if bearer:
                 with connect() as db:
-                    key = _api_key_data(db, bearer, count=True)
+                    key = _api_key_data(db, bearer)
                     if not key:
                         self.json_response({"error": "API key 无效或已撤销"}, 401)
                         return
-                    if key["used_this_month"] >= key["quota_monthly"]:
-                        self.json_response({"error": "API key 本月额度已用完"}, 429)
+                    if not _qps_allow(key["id"], path, key["qps"]):
+                        self.json_response({"error": "请求过于频繁（超出 QPS 限制）"}, 429)
                         return
+                    if _account_used(db, key["user_id"]) >= _account_quota():
+                        self.json_response({"error": "本月额度已用完"}, 429)
+                        return
+                    db.execute("UPDATE user_api_keys SET used_this_month=used_this_month+1 WHERE id=?",
+                               (key["id"],))
+                    _record_usage(db, key, "api", path)
+
+        if path in {"/ai-mcp/streamable/mcp", "/mcp/streamable"}:
+            self.json_response({"error": "该端点只支持 POST（Streamable HTTP）"}, 405)
+            return
 
         if path == "/api/account":
             with connect() as db:
@@ -807,11 +1765,58 @@ class Handler(SimpleHTTPRequestHandler):
                 _reset_expired_key_usage(db, user["id"])
                 all_keys = db.execute("SELECT * FROM user_api_keys WHERE user_id=? ORDER BY created_at DESC", (user["id"],)).fetchall()
                 keys = [row for row in all_keys if not row["revoked_at"]]
-                usage = sum(row["used_this_month"] for row in all_keys)
-                quota = sum(row["quota_monthly"] for row in all_keys)
-                self.json_response({"user": dict(user), "usage": {"used_this_month": usage,
-                    "quota_monthly": quota, "reset_at": min((row["reset_at"] for row in all_keys), default="")},
-                    "keys": [_public_key(row) for row in keys]})
+                usage = _account_usage(db, user["id"])
+                self.json_response({"user": dict(user), "usage": usage,
+                    "keys": [_public_key(row) for row in keys],
+                    "mcp": {
+                        "endpoint": mcp_public_url(self),
+                        "protocol": "Streamable HTTP（JSON-RPC 2.0）",
+                        "timeout_seconds": 60,
+                        "auth_header": "x-api-key",
+                        "tools": [{"name": name, "description": tool["description"]}
+                                  for name, tool in MCP_TOOLS.items()],
+                    }})
+            return
+
+        # ── 使用统计 ──────────────────────────────────────────────────────
+        if path == "/api/account/usage":
+            try:
+                days = max(1, min(int(qs.get("days", ["30"])[0]), 90))
+            except ValueError:
+                days = 30
+            with connect() as db:
+                user = _session_user(db, _session_token(self))
+                if not user:
+                    self.json_response({"error": "请先登录"}, 401)
+                    return
+                since = (_utcnow() - timedelta(days=days - 1)).replace(
+                    hour=0, minute=0, second=0, microsecond=0).isoformat()
+                totals = {row["kind"]: row["calls"] for row in db.execute(
+                    "SELECT kind,count(*) AS calls FROM usage_events WHERE user_id=? AND created_at>=? GROUP BY kind",
+                    (user["id"], since))}
+                by_capability = [dict(row) for row in db.execute(
+                    """SELECT kind,capability,count(*) AS calls FROM usage_events
+                       WHERE user_id=? AND created_at>=? GROUP BY kind,capability
+                       ORDER BY calls DESC, capability""", (user["id"], since))]
+                daily = [dict(row) for row in db.execute(
+                    """SELECT substr(created_at,1,10) AS day,
+                              sum(CASE WHEN kind='api' THEN 1 ELSE 0 END) AS api_calls,
+                              sum(CASE WHEN kind='mcp' THEN 1 ELSE 0 END) AS mcp_calls,
+                              sum(CASE WHEN kind='mcp_protocol' THEN 1 ELSE 0 END) AS protocol_calls
+                       FROM usage_events WHERE user_id=? AND created_at>=?
+                       GROUP BY day ORDER BY day""", (user["id"], since))]
+            self.json_response({
+                "days": days,
+                "totals": {
+                    "api_calls": totals.get("api", 0),
+                    "mcp_calls": totals.get("mcp", 0),
+                    "protocol_calls": totals.get("mcp_protocol", 0),
+                    "all_calls": sum(totals.values()),
+                },
+                "by_capability": by_capability,
+                "daily": daily,
+                "mcp_tool_count": len(MCP_TOOLS),
+            })
             return
 
         # ── 健康检查 ──────────────────────────────────────────────────────
@@ -821,12 +1826,16 @@ class Handler(SimpleHTTPRequestHandler):
                 self.json_response({
                     "ok": True,
                     "project": "GuozhenServer",
-                    "version": "1.0.0",
+                    "version": SERVER_VERSION,
+                    "started_at": STARTED_AT,
+                    "account_quota_monthly": _account_quota(),
                     "courses":           db.execute("SELECT count(*) FROM courses").fetchone()[0],
                     "subtitle_segments": db.execute("SELECT count(*) FROM subtitles").fetchone()[0],
                     "sources":           [dict(r) for r in db.execute("SELECT * FROM sources ORDER BY id")],
                     "llm_provider":      provider or "none",
+                    "email_configured":  email_configured(),
                     "mcp_endpoint":      "/mcp/manifest.json",
+                    "mcp_streamable":    "/ai-mcp/streamable/mcp",
                     "a2a_endpoint":      "/.well-known/agent.json",
                 })
             return
@@ -837,14 +1846,8 @@ class Handler(SimpleHTTPRequestHandler):
 
         if path == "/api/coverage":
             with connect() as db:
-                rows = db.execute("""
-                    SELECT c.category,c.subcategory,COUNT(*) AS courses,
-                           SUM(CASE WHEN EXISTS(SELECT 1 FROM subtitles s WHERE s.course_id=c.id) THEN 1 ELSE 0 END) AS searchable_courses,
-                           SUM(CASE WHEN c.rating_value IS NOT NULL THEN 1 ELSE 0 END) AS rated_courses
-                    FROM courses c WHERE c.access_type='free'
-                    GROUP BY c.category,c.subcategory ORDER BY c.category,c.subcategory
-                """).fetchall()
-            self.json_response({"coverage": [dict(row) for row in rows]})
+                rows = coverage_rows(db)
+            self.json_response({"coverage": rows})
             return
 
         # ── 课程搜索 ──────────────────────────────────────────────────────
@@ -891,6 +1894,13 @@ class Handler(SimpleHTTPRequestHandler):
 
         if path == "/":
             self.path = "/index.html"
+        elif path == "/about":
+            self.path = "/about.html"
+        elif path in {"/account", "/account/"}:
+            self.path = "/account.html"
+        # 静态资源（页面/样式/脚本/图标）每次协商缓存，避免改完看不到
+        if urlparse(self.path).path.endswith((".html", ".css", ".js", ".svg")):
+            self._cache_control = "no-cache"
         super().do_GET()
 
     def do_POST(self):
@@ -911,13 +1921,28 @@ class Handler(SimpleHTTPRequestHandler):
             bearer = _bearer_token(self)
             if bearer:
                 with connect() as db:
-                    key = _api_key_data(db, bearer, count=True)
+                    key = _api_key_data(db, bearer)
                     if not key:
                         self.json_response({"error": "API key 无效或已撤销"}, 401)
                         return
-                    if key["used_this_month"] >= key["quota_monthly"]:
-                        self.json_response({"error": "API key 本月额度已用完"}, 429)
+                    if not _qps_allow(key["id"], path, key["qps"]):
+                        self.json_response({"error": "请求过于频繁（超出 QPS 限制）"}, 429)
                         return
+                    if _account_used(db, key["user_id"]) >= _account_quota():
+                        self.json_response({"error": "本月额度已用完"}, 429)
+                        return
+                    db.execute("UPDATE user_api_keys SET used_this_month=used_this_month+1 WHERE id=?",
+                               (key["id"],))
+                    _record_usage(db, key, "api", path)
+
+        # ── MCP Streamable HTTP ───────────────────────────────────────────
+        if path in {"/ai-mcp/streamable/mcp", "/mcp/streamable"}:
+            if not isinstance(data, dict) or not data.get("method"):
+                self.json_response({"jsonrpc": "2.0", "id": None,
+                                    "error": {"code": -32600, "message": "invalid request"}}, 400)
+                return
+            self.handle_mcp(data)
+            return
 
         if path in {"/api/auth/register", "/api/auth/login"}:
             email_value = data.get("email") or ""
@@ -980,10 +2005,36 @@ class Handler(SimpleHTTPRequestHandler):
                 next_reset = datetime(now.year + (now.month == 12), 1 if now.month == 12 else now.month + 1, 1, tzinfo=timezone.utc)
                 key_id = secrets.token_hex(12)
                 quota = int(getattr(cfg, "PLAN_FREE_PERSONAL", 1000))
-                db.execute("""INSERT INTO user_api_keys(id,user_id,name,secret_hash,secret_prefix,quota_monthly,reset_at,created_at)
-                    VALUES(?,?,?,?,?,?,?,?)""", (key_id, user["id"], label, _token_hash(secret), secret[:12], quota,
-                    next_reset.isoformat(), now.isoformat()))
+                qps = int(getattr(cfg, "API_KEY_QPS", 2))
+                db.execute("""INSERT INTO user_api_keys(id,user_id,name,secret_hash,secret_prefix,quota_monthly,reset_at,created_at,qps,mcp_capabilities)
+                    VALUES(?,?,?,?,?,?,?,?,?,'')""", (key_id, user["id"], label, _token_hash(secret), secret[:12], quota,
+                    next_reset.isoformat(), now.isoformat(), qps))
             self.json_response({"ok": True, "key": secret, "message": "请立即复制 API key；关闭后无法再次查看完整密钥。"}, 201)
+            return
+
+        if path.startswith("/api/account/keys/") and path.endswith("/mcp"):
+            key_id = path.split("/")[-2]
+            capabilities = data.get("capabilities")
+            if not isinstance(capabilities, list) or not all(isinstance(name, str) for name in capabilities):
+                self.json_response({"error": "capabilities 必须是字符串数组"}, 400)
+                return
+            unknown = [name for name in capabilities if name not in MCP_TOOLS]
+            if unknown:
+                self.json_response({"error": f"未知的 MCP 能力：{', '.join(unknown)}"}, 400)
+                return
+            capabilities = list(dict.fromkeys(capabilities))
+            with connect() as db:
+                user = _session_user(db, _session_token(self))
+                if not user:
+                    self.json_response({"error": "请先登录"}, 401)
+                    return
+                cur = db.execute(
+                    "UPDATE user_api_keys SET mcp_capabilities=? WHERE id=? AND user_id=? AND revoked_at=''",
+                    (json.dumps(capabilities), key_id, user["id"]))
+                if not cur.rowcount:
+                    self.json_response({"error": "API key 不存在或已撤销"}, 404)
+                    return
+            self.json_response({"ok": True, "key_id": key_id, "mcp_capabilities": capabilities})
             return
 
         if path.startswith("/api/account/keys/") and path.endswith("/revoke"):
@@ -1007,37 +2058,60 @@ class Handler(SimpleHTTPRequestHandler):
             if not message:
                 self.json_response({"error": "message 不能为空"}, 400)
                 return
+            conversation_id, conversation = _agent_conversation(data.get("conversation_id") or "")
+            if not _is_course_related(message):
+                self.json_response({
+                    "reply": COURSE_ONLY_REPLY,
+                    "provider": "restricted",
+                    "conversation_id": conversation_id,
+                    "courses": [],
+                    "subtitles": [],
+                })
+                return
             # 先检索相关课程作为上下文
             with connect() as db:
-                courses   = search(db, message, limit=5)
-                subtitles = search_subtitles(db, message, limit=5)
+                courses, subtitles = _search_agent_context(db, message)
             context_lines = []
             for c in courses[:3]:
                 context_lines.append(f"课程：{c['title']}（{c['platform']}）")
             for s in subtitles[:3]:
                 context_lines.append(f"字幕[{s['time']}]：{s['text']} — {s['course_title']}")
-            provider, reply = agent_chat(message, "\n".join(context_lines))
+            provider, reply = agent_chat(message, "\n".join(context_lines), conversation)
             self.json_response({
                 "reply":    reply,
                 "provider": provider,
+                "conversation_id": conversation_id,
+                "keywords": _subject_terms(message) or _agent_query_terms(message)[:3],
                 "courses":  [{"title": c["title"], "platform": c["platform"], "url": c["url"], "cover_url": c.get("cover_url","")} for c in courses[:3]],
-                "subtitles":[{"time": s["time"], "text": s["text"], "course_title": s["course_title"], "course_url": s["course_url"]} for s in subtitles[:3]],
+                "subtitles":[{"time": s["time"], "text": s["text"], "course_title": s["course_title"], "course_url": s["course_url"], "platform": s["platform"], "transcript_type": s.get("transcript_type","")} for s in subtitles[:3]],
             })
             return
 
         # ── 申请接入 ──────────────────────────────────────────────────────
         if path == "/api/apply":
+            if _apply_rate_limited(self.client_address[0]):
+                self.json_response({"error": "提交太频繁，请稍后再试"}, 429)
+                return
             with connect() as db:
                 app_id, err = submit_application(db, data)
+                row = db.execute("SELECT * FROM access_applications WHERE id=?", (app_id,)).fetchone() if app_id else None
             if err:
                 self.json_response({"error": err}, 400)
                 return
+            email_result = notify_application(row)
             plan_info = PLANS.get(data.get("plan", ""), {})
+            if not email_result["configured"]:
+                message = "申请已提交（暂未配置邮件服务，我们会在后台查看）。"
+            elif email_result["applicant_sent"]:
+                message = f"申请已提交，确认邮件已发送至 {row['contact']}。"
+            else:
+                message = "申请已提交，但确认邮件发送失败，我们会在后台查看。"
             self.json_response({
                 "ok": True,
                 "app_id": app_id,
-                "message": "申请已提交，我们将在 1-3 个工作日内审核并回复。",
+                "message": message,
                 "plan": plan_info,
+                "email": email_result,
             })
             return
 
@@ -1077,6 +2151,8 @@ if __name__ == "__main__":
     port = cfg.PORT
     provider = _pick_provider()
     print(f"果真Server  http://{host}:{port}")
+    print(f"版本：{SERVER_VERSION} · 启动于 {STARTED_AT}")
+    print(f"账户额度：{_account_quota()} 次/月（所有 API Key 共享）")
     print(f"数据库：{DB_PATH}")
     print(f"LLM：{provider or '未配置（Agent 问答不可用）'}")
     print(f"MCP：http://{host}:{port}/mcp/manifest.json")
