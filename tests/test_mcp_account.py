@@ -129,6 +129,50 @@ class AccountMCPTests(unittest.TestCase):
         self.assertEqual(health["version"], server.SERVER_VERSION)
         self.assertTrue(health["started_at"])
         self.assertEqual(health["account_quota_monthly"], server._account_quota())
+        self.assertEqual(health["mcp_endpoint"], "/ai-mcp/streamable/mcp")
+
+    def test_legacy_mcp_endpoints_are_gone(self):
+        for path in ("/mcp/manifest.json", "/mcp/openapi.json"):
+            with self.subTest(path=path):
+                status, _, _ = self.request("GET", path)
+                self.assertEqual(status, 404)
+        status, _, _ = self.request("POST", "/mcp/call",
+                                    {"tool": "search_courses", "parameters": {"query": "线性代数"}})
+        self.assertEqual(status, 404)
+
+    def test_a2a_card_lists_all_tools_and_uses_public_url(self):
+        status, card, _ = self.request(
+            "GET", "/.well-known/agent.json",
+            headers={"Host": "guozhen.kamaday.com", "X-Forwarded-Proto": "https"})
+        self.assertEqual(status, 200)
+        self.assertEqual(card["url"], "https://guozhen.kamaday.com")
+        self.assertEqual([skill["id"] for skill in card["skills"]], list(server.MCP_TOOLS))
+        self.assertEqual(len(card["skills"]), 8)
+
+    def test_a2a_task_requires_api_key(self):
+        payload = {"id": "t", "sessionId": "s",
+                   "message": {"parts": [{"type": "text", "text": "今天天气怎么样"}]}}
+        status, body, _ = self.request("POST", "/a2a/tasks/send", payload)
+        self.assertEqual(status, 401)
+        self.assertEqual(body["error"], "unauthorized")
+
+        status, _, _ = self.request("POST", "/a2a/tasks/send", payload,
+                                    headers={"x-api-key": "gzs_invalid"})
+        self.assertEqual(status, 401)
+
+    def test_a2a_task_with_key_runs_and_counts_usage(self):
+        payload = {"id": "t", "sessionId": "s",
+                   "message": {"parts": [{"type": "text", "text": "今天天气怎么样"}]}}
+        status, body, _ = self.request("POST", "/a2a/tasks/send", payload,
+                                       headers={"x-api-key": self.key})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["status"]["state"], "completed")
+        self.assertIn("课程", body["artifacts"][0]["parts"][0]["text"])
+
+        _, usage, _ = self.request("GET", "/api/account/usage", headers=self.cookie)
+        self.assertEqual(usage["totals"]["api_calls"], 1)
+        capability = {(row["kind"], row["capability"]) for row in usage["by_capability"]}
+        self.assertIn(("api", "/a2a/tasks/send"), capability)
 
     def test_static_assets_revalidate_and_api_does_not(self):
         status, _, headers = self.request("GET", "/")
@@ -142,6 +186,18 @@ class AccountMCPTests(unittest.TestCase):
         status, _, headers = self.request("GET", "/api/health")
         self.assertEqual(status, 200)
         self.assertIsNone(headers.get("Cache-Control"))
+
+    def test_invalid_limit_returns_400_instead_of_dropping_connection(self):
+        for path in ("/api/search?limit=abc", "/api/search_subtitles?limit=abc"):
+            with self.subTest(path=path):
+                status, body, _ = self.request("GET", path)
+                self.assertEqual(status, 400)
+                self.assertIn("limit", body["error"])
+
+    def test_limit_is_clamped_to_safe_range(self):
+        status, body, _ = self.request("GET", "/api/search?limit=9999")
+        self.assertEqual(status, 200)
+        self.assertLessEqual(body["count"], 500)
 
     def test_usage_requires_login(self):
         status, data, _ = self.request("GET", "/api/account/usage")
@@ -407,6 +463,16 @@ class PublicUrlTests(unittest.TestCase):
             self.assertEqual(server.mcp_public_url(https_handler),
                              "https://guozhen.kamaday.com/ai-mcp/streamable/mcp")
             self.assertEqual(server.mcp_public_url(local_handler),
+                             "http://localhost:8000/ai-mcp/streamable/mcp")
+
+    def test_a2a_public_base_url_prefers_site_config(self):
+        from types import SimpleNamespace
+        handler = SimpleNamespace(headers={"Host": "localhost:8000"})
+        with mock.patch.object(server.cfg, "SITE_PUBLIC_URL", "https://guozhen.kamaday.com/"):
+            self.assertEqual(server.public_base_url(handler), "https://guozhen.kamaday.com")
+        with mock.patch.object(server.cfg, "SITE_PUBLIC_URL", ""), \
+                mock.patch.object(server.cfg, "MCP_PUBLIC_URL", ""):
+            self.assertEqual(server.mcp_public_url(handler),
                              "http://localhost:8000/ai-mcp/streamable/mcp")
 
     def test_explicit_config_overrides_host(self):

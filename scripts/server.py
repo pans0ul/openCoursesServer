@@ -14,7 +14,6 @@ import sqlite3
 import sys
 import threading
 import time
-import traceback
 import urllib.error
 import urllib.request
 import urllib.parse
@@ -87,6 +86,7 @@ except ImportError:
         APPLY_NOTIFY_EMAIL = os.environ.get("APPLY_NOTIFY_EMAIL", "")
         API_KEY_QPS = int(os.environ.get("API_KEY_QPS", "2"))
         MCP_PUBLIC_URL = os.environ.get("MCP_PUBLIC_URL", "")
+        SITE_PUBLIC_URL = os.environ.get("SITE_PUBLIC_URL", "")
 
 DB_PATH = cfg.DB_PATH
 
@@ -271,7 +271,7 @@ def connect():
     return db
 
 
-SERVER_VERSION = "1.1.0"
+SERVER_VERSION = "1.2.0"
 STARTED_AT = ""
 
 
@@ -439,6 +439,18 @@ def _public_key(row):
             "quota_monthly": row["quota_monthly"], "used_this_month": row["used_this_month"],
             "reset_at": row["reset_at"], "created_at": row["created_at"],
             "qps": row["qps"], "mcp_capabilities": _key_capabilities(row)}
+
+
+def _query_int(qs, name, default, minimum=1, maximum=None):
+    """解析查询参数中的整数；非法值抛出 ValueError，由调用方返回 400。"""
+    try:
+        value = int(qs.get(name, [str(default)])[0])
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} 必须是整数")
+    value = max(minimum, value)
+    if maximum is not None:
+        value = min(value, maximum)
+    return value
 
 
 def course_type_for(title):
@@ -1252,6 +1264,7 @@ def _mcp_ask_course_agent(db, args):
 
 MCP_TOOLS = {
     "search_courses": {
+        "title": "课程搜索",
         "description": "按关键词搜索免费公开课，返回标题、平台、教师、学科分类和跳转链接。",
         "inputSchema": {
             "type": "object",
@@ -1266,6 +1279,7 @@ MCP_TOOLS = {
         "handler": _mcp_search_courses,
     },
     "search_subtitles": {
+        "title": "字幕检索",
         "description": "在视频字幕中全文检索，返回命中片段、时间戳和课程跳转链接。",
         "inputSchema": {
             "type": "object",
@@ -1278,6 +1292,7 @@ MCP_TOOLS = {
         "handler": _mcp_search_subtitles,
     },
     "get_course": {
+        "title": "课程详情",
         "description": "按课程 id 获取单门课程详情，含字幕片段数量。",
         "inputSchema": {
             "type": "object",
@@ -1287,21 +1302,25 @@ MCP_TOOLS = {
         "handler": _mcp_get_course,
     },
     "get_taxonomy": {
+        "title": "学科目录",
         "description": "获取一级/二级学科目录，用于筛选课程分类。",
         "inputSchema": {"type": "object", "properties": {}},
         "handler": _mcp_get_taxonomy,
     },
     "get_coverage": {
+        "title": "收录覆盖",
         "description": "按学科统计课程、可检索课程和带评价课程的数量。",
         "inputSchema": {"type": "object", "properties": {}},
         "handler": _mcp_get_coverage,
     },
     "list_platforms": {
+        "title": "来源平台",
         "description": "列出收录的来源平台及各自的课程、字幕统计。",
         "inputSchema": {"type": "object", "properties": {}},
         "handler": _mcp_list_platforms,
     },
     "recommend_courses": {
+        "title": "课程推荐",
         "description": "按学习目标推荐课程，自动匹配学科分类并返回推荐理由字段。",
         "inputSchema": {
             "type": "object",
@@ -1314,6 +1333,7 @@ MCP_TOOLS = {
         "handler": _mcp_recommend_courses,
     },
     "ask_course_agent": {
+        "title": "课程问答",
         "description": "就公开课相关的问题咨询 AI 课程助手，回答结合站内课程检索结果。",
         "inputSchema": {
             "type": "object",
@@ -1326,115 +1346,6 @@ MCP_TOOLS = {
 
 
 # ── MCP (Model Context Protocol) ─────────────────────────────────────────
-MCP_MANIFEST = {
-    "schema_version": "v1",
-    "name_for_human": "果真Server 真实公开课数据开放平台",
-    "name_for_model": "guozhenserver",
-    "description_for_human": "搜索真实公开课课程和视频字幕，获取时间戳跳转链接",
-    "description_for_model": "Search open courses and timestamped subtitles across platforms like Bilibili and YouTube. Returns course metadata and subtitle segments with video timestamps.",
-    "auth": {"type": "none"},
-    "api": {"type": "openapi", "url": "/mcp/openapi.json"},
-    "tools": [
-        {
-            "name": "search_courses",
-            "description": "按关键词搜索公开课程，返回课程标题、平台、链接、封面",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "query":    {"type": "string",  "description": "搜索关键词"},
-                    "category": {"type": "string",  "description": "一级学科分类，如计算机与信息、数学与统计、经济与金融"},
-                    "limit":    {"type": "integer", "description": "返回数量，默认20，最大50"},
-                },
-                "required": ["query"]
-            }
-        },
-        {
-            "name": "search_subtitles",
-            "description": "在视频字幕里全文检索，返回命中片段、对应时间戳和课程跳转链接",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "query": {"type": "string",  "description": "要在字幕里搜索的关键词"},
-                    "limit": {"type": "integer", "description": "返回数量，默认20，最大50"},
-                },
-                "required": ["query"]
-            }
-        },
-        {
-            "name": "ask_agent",
-            "description": "向 AI 助手咨询公开课推荐和学习建议",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "message": {"type": "string", "description": "用户问题"},
-                },
-                "required": ["message"]
-            }
-        }
-    ]
-}
-
-MCP_OPENAPI = {
-    "openapi": "3.0.0",
-        "info": {"title": "果真Server API", "version": "1.0.0"},
-    "paths": {
-        "/api/search": {
-            "get": {
-                "operationId": "search_courses",
-                "summary": "搜索课程",
-                "parameters": [
-                    {"name": "q",        "in": "query", "schema": {"type": "string"}},
-                    {"name": "category", "in": "query", "schema": {"type": "string"}},
-                    {"name": "limit",    "in": "query", "schema": {"type": "integer"}},
-                ]
-            }
-        },
-        "/api/search_subtitles": {
-            "get": {
-                "operationId": "search_subtitles",
-                "summary": "搜索字幕",
-                "parameters": [
-                    {"name": "q",     "in": "query", "schema": {"type": "string"}},
-                    {"name": "limit", "in": "query", "schema": {"type": "integer"}},
-                ]
-            }
-        },
-        "/api/taxonomy": {
-            "get": {
-                "operationId": "get_taxonomy",
-                "summary": "获取课程学科目录",
-                "responses": {"200": {"description": "一级和二级学科目录"}}
-            }
-        },
-        "/api/coverage": {
-            "get": {
-                "operationId": "get_course_coverage",
-                "summary": "获取学科收录覆盖统计",
-                "responses": {"200": {"description": "按一级和二级学科统计课程、字幕和评价覆盖"}}
-            }
-        },
-        "/api/agent": {
-            "post": {
-                "operationId": "ask_agent",
-                "summary": "AI 课程咨询",
-                "requestBody": {
-                    "content": {"application/json": {"schema": {
-                        "type": "object",
-                        "properties": {"message": {"type": "string"}},
-                        "required": ["message"]
-                    }}}
-                }
-            }
-        }
-    }
-}
-
-# MCP manifest 的工具清单直接由工具注册表生成，避免两处不一致
-MCP_MANIFEST["tools"] = [
-    {"name": name, "description": tool["description"], "parameters": tool["inputSchema"]}
-    for name, tool in MCP_TOOLS.items()
-]
-
 # ── MCP Streamable HTTP（JSON-RPC 2.0）──────────────────────────────────
 MCP_SESSION_LIMIT = 500
 MCP_SESSIONS = {}
@@ -1464,57 +1375,47 @@ def mcp_session_close(session_id):
         MCP_SESSIONS.pop(session_id, None)
 
 
-def mcp_public_url(handler):
-    """MCP 服务对外地址：优先显式配置，其次按请求 Host 推断（非本地默认 https）。"""
-    configured = getattr(cfg, "MCP_PUBLIC_URL", "")
+def public_base_url(handler):
+    """站点对外根地址：优先 SITE_PUBLIC_URL，其次按反代头推断（非本地默认 https）。"""
+    configured = (getattr(cfg, "SITE_PUBLIC_URL", "") or "").rstrip("/")
     if configured:
         return configured
     host = handler.headers.get("X-Forwarded-Host") or handler.headers.get("Host") or "localhost:8000"
     proto = handler.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower()
     if not proto:
         proto = "http" if host.startswith(("localhost", "127.0.0.1")) else "https"
-    return f"{proto}://{host}/ai-mcp/streamable/mcp"
+    return f"{proto}://{host}"
+
+
+def mcp_public_url(handler):
+    """MCP 服务对外地址：优先 MCP_PUBLIC_URL，否则由站点根地址拼接。"""
+    configured = getattr(cfg, "MCP_PUBLIC_URL", "")
+    if configured:
+        return configured
+    return f"{public_base_url(handler)}/ai-mcp/streamable/mcp"
 
 
 # ── A2A (Google Agent-to-Agent Protocol) ─────────────────────────────────
 A2A_AGENT_CARD = {
     "name": "果真Server Agent",
-    "description": "公开课索引 Agent，可搜索课程、检索字幕时间戳、提供学习建议",
-    "url": "",          # 运行时动态填入
-    "version": "1.0.0",
+    "description": "公开课索引 Agent，可搜索课程、检索字幕时间戳、推荐课程并回答课程问题",
+    "url": "",          # 运行时按请求 Host / SITE_PUBLIC_URL 填入
+    "version": SERVER_VERSION,
     "capabilities": {
         "streaming": False,
         "pushNotifications": False,
     },
     "skills": [
         {
-            "id": "search_courses",
-            "name": "搜索公开课",
-            "description": "按关键词搜索公开课程",
-            "tags": ["courses", "education", "search"],
-            "examples": ["搜索线性代数课程", "有哪些机器学习公开课"],
-            "inputModes":  ["text"],
+            "id": name,
+            "name": tool["title"],
+            "description": tool["description"],
+            "tags": ["courses", "education", "open-course"],
+            "inputModes": ["text"],
             "outputModes": ["text", "data"],
-        },
-        {
-            "id": "search_subtitles",
-            "name": "字幕时间戳检索",
-            "description": "在视频字幕里检索关键词，返回视频时间戳",
-            "tags": ["subtitles", "timestamps", "video"],
-            "examples": ["在字幕里找特征向量", "哪个视频讲了梯度下降"],
-            "inputModes":  ["text"],
-            "outputModes": ["text", "data"],
-        },
-        {
-            "id": "recommend",
-            "name": "课程推荐",
-            "description": "根据学习目标推荐合适的公开课",
-            "tags": ["recommendation", "education"],
-            "examples": ["我想学Python，推荐什么课", "零基础学线性代数推荐哪门课"],
-            "inputModes":  ["text"],
-            "outputModes": ["text"],
         }
-    ]
+        for name, tool in MCP_TOOLS.items()
+    ],
 }
 
 
@@ -1708,7 +1609,7 @@ class Handler(SimpleHTTPRequestHandler):
     def do_DELETE(self):
         """MCP 会话终止（Streamable HTTP 可选能力）。"""
         path = urlparse(self.path).path
-        if path not in {"/ai-mcp/streamable/mcp", "/mcp/streamable"}:
+        if path != "/ai-mcp/streamable/mcp":
             self.json_response({"error": "not found"}, 404)
             return
         api_key = (self.headers.get("x-api-key") or "").strip()
@@ -1752,7 +1653,7 @@ class Handler(SimpleHTTPRequestHandler):
                                (key["id"],))
                     _record_usage(db, key, "api", path)
 
-        if path in {"/ai-mcp/streamable/mcp", "/mcp/streamable"}:
+        if path == "/ai-mcp/streamable/mcp":
             self.json_response({"error": "该端点只支持 POST（Streamable HTTP）"}, 405)
             return
 
@@ -1834,8 +1735,7 @@ class Handler(SimpleHTTPRequestHandler):
                     "sources":           [dict(r) for r in db.execute("SELECT * FROM sources ORDER BY id")],
                     "llm_provider":      provider or "none",
                     "email_configured":  email_configured(),
-                    "mcp_endpoint":      "/mcp/manifest.json",
-                    "mcp_streamable":    "/ai-mcp/streamable/mcp",
+                    "mcp_endpoint":      "/ai-mcp/streamable/mcp",
                     "a2a_endpoint":      "/.well-known/agent.json",
                 })
             return
@@ -1855,7 +1755,11 @@ class Handler(SimpleHTTPRequestHandler):
             q        = qs.get("q",        [""])[0].strip()
             category = qs.get("category", [""])[0].strip()
             platform = qs.get("platform", [""])[0].strip()
-            limit    = int(qs.get("limit", ["200"])[0])
+            try:
+                limit = _query_int(qs, "limit", 200, 1, 500)
+            except ValueError as error:
+                self.json_response({"error": str(error)}, 400)
+                return
             with connect() as db:
                 rows = search(db, q, category, platform, limit)
             self.json_response({"results": rows, "count": len(rows), "query": q})
@@ -1864,7 +1768,11 @@ class Handler(SimpleHTTPRequestHandler):
         # ── 字幕搜索 ──────────────────────────────────────────────────────
         if path == "/api/search_subtitles":
             q     = qs.get("q",     [""])[0].strip()
-            limit = int(qs.get("limit", ["100"])[0])
+            try:
+                limit = _query_int(qs, "limit", 100, 1, 500)
+            except ValueError as error:
+                self.json_response({"error": str(error)}, 400)
+                return
             with connect() as db:
                 rows = search_subtitles(db, q, limit)
             self.json_response({"results": rows, "count": len(rows), "query": q})
@@ -1876,19 +1784,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
         # ── MCP manifest ──────────────────────────────────────────────────
-        if path == "/mcp/manifest.json":
-            self.json_response(MCP_MANIFEST)
-            return
-
-        if path == "/mcp/openapi.json":
-            self.json_response(MCP_OPENAPI)
-            return
-
         # ── A2A agent card ────────────────────────────────────────────────
         if path == "/.well-known/agent.json":
-            host = self.headers.get("Host", "localhost:8000")
             card = dict(A2A_AGENT_CARD)
-            card["url"] = f"http://{host}"
+            card["url"] = public_base_url(self)
             self.json_response(card)
             return
 
@@ -1936,7 +1835,7 @@ class Handler(SimpleHTTPRequestHandler):
                     _record_usage(db, key, "api", path)
 
         # ── MCP Streamable HTTP ───────────────────────────────────────────
-        if path in {"/ai-mcp/streamable/mcp", "/mcp/streamable"}:
+        if path == "/ai-mcp/streamable/mcp":
             if not isinstance(data, dict) or not data.get("method"):
                 self.json_response({"jsonrpc": "2.0", "id": None,
                                     "error": {"code": -32600, "message": "invalid request"}}, 400)
@@ -2117,27 +2016,26 @@ class Handler(SimpleHTTPRequestHandler):
 
         # ── A2A Task 端点 ─────────────────────────────────────────────────
         if path == "/a2a/tasks/send":
-            host = self.headers.get("Host", "localhost:8000")
-            result = handle_a2a_task(data, f"http://{host}")
-            self.json_response(result)
-            return
-
-        # ── MCP tool 调用（POST /mcp/call）────────────────────────────────
-        if path == "/mcp/call":
-            tool   = data.get("tool") or data.get("name", "")
-            params = data.get("parameters") or data.get("arguments") or {}
+            api_key = (self.headers.get("x-api-key") or "").strip()
+            if not api_key:
+                self.json_response({"error": "unauthorized", "message": "缺少 x-api-key"}, 401)
+                return
             with connect() as db:
-                if tool == "search_courses":
-                    rows = search(db, params.get("query",""), params.get("category",""), limit=int(params.get("limit",20)))
-                    self.json_response({"results": rows, "count": len(rows)})
-                elif tool == "search_subtitles":
-                    rows = search_subtitles(db, params.get("query",""), limit=int(params.get("limit",20)))
-                    self.json_response({"results": rows, "count": len(rows)})
-                elif tool == "ask_agent":
-                    provider, reply = agent_chat(params.get("message",""))
-                    self.json_response({"reply": reply, "provider": provider})
-                else:
-                    self.json_response({"error": f"未知工具: {tool}"}, 404)
+                key = _api_key_data(db, api_key)
+                if not key:
+                    self.json_response({"error": "unauthorized", "message": "x-api-key 无效或已撤销"}, 401)
+                    return
+                if not _qps_allow(key["id"], path, key["qps"]):
+                    self.json_response({"error": "请求过于频繁（超出 QPS 限制）"}, 429)
+                    return
+                if _account_used(db, key["user_id"]) >= _account_quota():
+                    self.json_response({"error": "本月额度已用完"}, 429)
+                    return
+                db.execute("UPDATE user_api_keys SET used_this_month=used_this_month+1 WHERE id=?",
+                           (key["id"],))
+                _record_usage(db, key, "api", path)
+            result = handle_a2a_task(data, public_base_url(self))
+            self.json_response(result)
             return
 
         self.json_response({"error": "not found"}, 404)
@@ -2155,6 +2053,6 @@ if __name__ == "__main__":
     print(f"账户额度：{_account_quota()} 次/月（所有 API Key 共享）")
     print(f"数据库：{DB_PATH}")
     print(f"LLM：{provider or '未配置（Agent 问答不可用）'}")
-    print(f"MCP：http://{host}:{port}/mcp/manifest.json")
-    print(f"A2A：http://{host}:{port}/.well-known/agent.json")
+    print(f"MCP：http://{host}:{port}/ai-mcp/streamable/mcp")
+    print(f"A2A：http://{host}:{port}/.well-known/agent.json（任务需要 x-api-key）")
     ThreadingHTTPServer((host, port), Handler).serve_forever()

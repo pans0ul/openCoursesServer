@@ -56,6 +56,8 @@ APPLY_NOTIFY_EMAIL = os.environ.get("APPLY_NOTIFY_EMAIL", "")   # 管理员收�
 API_KEY_QPS = int(os.environ.get("API_KEY_QPS", "2"))
 # 果真MCP 对外地址（留空则按请求 Host 自动推断）
 MCP_PUBLIC_URL = os.environ.get("MCP_PUBLIC_URL", "")
+# 站点对外根地址（A2A Agent Card 使用；留空按请求 Host 推断）
+SITE_PUBLIC_URL = os.environ.get("SITE_PUBLIC_URL", "")
 
 ICOURSE_APP_ID     = os.environ.get("ICOURSE_APP_ID", "")
 ICOURSE_APP_SECRET = os.environ.get("ICOURSE_APP_SECRET", "")

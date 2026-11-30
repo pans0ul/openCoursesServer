@@ -80,11 +80,9 @@
 | Agent 问答 | `POST /api/agent` | 检索站内课程与字幕后由 LLM 回答，附课程/字幕引用 |
 | 申请接入 | `POST /api/apply` | 个人/企业表单，存入数据库 |
 | 套餐列表 | `GET /api/plans` | 返回所有套餐配置 |
-| MCP manifest | `GET /mcp/manifest.json` | Model Context Protocol 工具描述 |
-| MCP OpenAPI | `GET /mcp/openapi.json` | OpenAPI 3.0 规范 |
-| MCP 调用 | `POST /mcp/call` | 统一工具调用入口 |
-| A2A Agent Card | `GET /.well-known/agent.json` | Google A2A 协议 Agent 描述 |
-| A2A Task | `POST /a2a/tasks/send` | Google A2A 任务执行端点 |
+| MCP 服务 | `POST /ai-mcp/streamable/mcp` | 标准 MCP（Streamable HTTP / JSON-RPC 2.0），请求头 `x-api-key` |
+| A2A Agent Card | `GET /.well-known/agent.json` | Google A2A 协议 Agent 描述（8 个 skills） |
+| A2A Task | `POST /a2a/tasks/send` | Google A2A 任务执行端点，请求头 `x-api-key` |
 
 ### LLM Agent
 
@@ -159,7 +157,7 @@
 |------|------|------|
 | 录入不同类别的 B站公开课 | 有 `courses_list.txt` 和 B站采集脚本；当前工作区数据库为空，清单覆盖类别有限 | 先确定一级分类和覆盖标准，再按分类录入课程并统计实际字幕量 |
 | 字幕检索及跳转 | 搜索和时间戳跳转逻辑已实现 | 用真实视频核对 B站分P、毫秒到秒转换、时间戳链接落点和失效视频处理 |
-| MCP 服务 | 有 manifest、OpenAPI 描述及自定义 `/mcp/call` HTTP 入口；尚未验证标准 MCP 客户端兼容性 | 在本地用 MCP 客户端完成工具发现和工具调用测试，必要时补齐标准 transport |
+| MCP 服务 | 已提供标准 Streamable HTTP MCP（`/ai-mcp/streamable/mcp`，8 个工具、`x-api-key` 鉴权、QPS/额度限制）；旧版 manifest/OpenAPI/`/mcp/call` 已下线 | 用真实 MCP 客户端完成工具发现与调用验证 |
 | AI Agent 课程咨询 | 前端对话框和 `/api/agent` 已实现 | 配置 LLM 服务并验证检索上下文、推荐结果和无结果时的答复 |
 | 线上部署 | 有本地启动 / bootstrap 说明，未发现线上部署配置 | 选择部署环境，准备运行配置、持久化数据库和健康检查，再部署验证 |
 | 开源贡献方法 | README 已说明 Issue、PR 添加 BV 号及字幕 JSONL 导入 | 对照 MVP 实际流程更新贡献说明与数据验收规则 |
