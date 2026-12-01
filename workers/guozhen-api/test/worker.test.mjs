@@ -245,6 +245,37 @@ test("agent answers course questions with retrieval and keeps history", async ()
   }
 });
 
+test("agent falls back to 2-char terms when the subject is outside the taxonomy", async () => {
+  const mock = mockTurso((stmt) => {
+    const likes = (stmt.args || []).map((arg) => arg.value || "");
+    if (likes.includes("%国学%")) {
+      return [{
+        id: "c9", title: "《论语》导读：国学入门", platform: "bilibili",
+        url: "https://b23.tv/y", cover_url: "", teacher: "", institution: "",
+        category: "人文与历史", subcategory: "中国哲学", tags: "国学",
+        summary: "", updated_at: "2026-01-01",
+      }];
+    }
+    return [];
+  }, () => ({ content: "推荐《论语》导读。" }));
+  try {
+    const response = await worker.fetch(
+      agentRequest("国学入门课程", "ip-agent-bigram"),
+      { ...env(), OPENROUTER_API_KEY: "key" }, {});
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.courses.length, 1);
+    assert.equal(body.courses[0].title, "《论语》导读：国学入门");
+
+    // 整句 LIKE 落空后才会退到 2 字片段，所以课程检索发生了两次
+    const courseCalls = mock.calls.filter((call) =>
+      call.body.requests[0].stmt.sql.includes("c.subcategory LIKE"));
+    assert.equal(courseCalls.length, 2);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("agent rejects off-topic questions without calling the model", async () => {
   const mock = mockTurso(() => []);
   try {

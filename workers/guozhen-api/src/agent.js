@@ -46,7 +46,7 @@ export async function handleAgent(request, env) {
   }
 
   const [courses, subtitles] = await Promise.all([
-    searchAgentCourses(env, message, subjectTerms(message), 5).catch(() => []),
+    searchAgentCoursesWithFallback(env, message, 5),
     searchAgentSubtitles(env, message, 5).catch(() => []),
   ]);
 
@@ -139,6 +139,39 @@ export function subjectTerms(message) {
   return [...terms].sort((a, b) => b.length - a.length).slice(0, 3);
 }
 
+/** 学科词表未覆盖的领域（如「国学」）用 2 字片段兜底检索。 */
+export function bigramTerms(message, limit = 8) {
+  const text = (message || "").trim();
+  if (!text) return [];
+  const terms = [];
+  const seen = new Set();
+  for (const chunk of text.split(SPLIT_RE)) {
+    if (!chunk.trim()) continue;
+    const han = chunk.replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, "");
+    if (!han) continue;
+    // 跨停用词边界的片段（如「学入」「门课」）会误伤「伦理学入门」，先打掩码
+    const blocked = new Array(han.length).fill(false);
+    for (const word of STOPWORDS) {
+      if (!word) continue;
+      let start = han.indexOf(word);
+      while (start >= 0) {
+        for (let i = start; i < start + word.length; i += 1) blocked[i] = true;
+        start = han.indexOf(word, start + 1);
+      }
+    }
+    for (let start = 0; start < han.length - 1; start += 1) {
+      if (blocked[start] || blocked[start + 1]) continue;
+      const term = han.slice(start, start + 2);
+      const key = term.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      terms.push(term);
+      if (terms.length >= limit) return terms;
+    }
+  }
+  return terms;
+}
+
 export function agentQueryTerms(message) {
   const text = (message || "").trim();
   if (!text) return [];
@@ -189,6 +222,15 @@ function courseScore(course, terms) {
     else if (summary.includes(term)) score += 2;
   }
   return score;
+}
+
+async function searchAgentCoursesWithFallback(env, message, limit) {
+  const courses = await searchAgentCourses(env, message, subjectTerms(message), limit)
+    .catch(() => []);
+  if (courses.length) return courses;
+  const bigrams = bigramTerms(message);
+  if (!bigrams.length) return [];
+  return searchAgentCourses(env, message, bigrams, limit).catch(() => []);
 }
 
 async function searchAgentCourses(env, message, terms, limit) {

@@ -210,6 +210,25 @@ class AgentContextSearchTests(unittest.TestCase):
             courses, _ = server._search_agent_context(db, "概率论入门")
         self.assertEqual([course["title"] for course in courses], ["概率论入门"])
 
+    def test_subject_outside_taxonomy_falls_back_to_bigram(self):
+        # 「国学」不在学科词表里，整句 LIKE 命中 0 条时要用 2 字片段兜底
+        self._insert_course("gx", "《论语》导读：国学入门", "中国哲学")
+        with server.connect() as db:
+            courses, _ = server._search_agent_context(db, "国学入门课程")
+        self.assertEqual([course["title"] for course in courses], ["《论语》导读：国学入门"])
+
+    def test_bigram_terms_skip_stopwords(self):
+        # 跨停用词边界的片段会被掩码掉，避免「学入」命中「伦理学入门」
+        self.assertEqual(server._agent_bigram_terms("国学入门课程"), ["国学"])
+        self.assertEqual(server._agent_bigram_terms("我想学国学"), ["国学"])
+
+    def test_bigram_fallback_does_not_widen_known_subject_matches(self):
+        self._insert_course("la", "MIT Linear Algebra", "线性代数")
+        self._insert_course("gx", "国学概论", "中国哲学")
+        with server.connect() as db:
+            courses, _ = server._search_agent_context(db, "推荐一门线性代数课程")
+        self.assertEqual([course["title"] for course in courses], ["MIT Linear Algebra"])
+
     def test_subject_terms_are_extracted_from_question(self):
         terms = server._subject_terms("想自学 python 和机器学习，有什么课程")
         self.assertIn("python", terms)

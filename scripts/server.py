@@ -796,6 +796,44 @@ def _agent_query_terms(message):
     return terms
 
 
+def _agent_bigram_terms(message, limit=8):
+    """把问题拆成 2 字片段，供学科词表未覆盖的领域兜底检索。
+
+    4/3 字片段要求问题里原样出现连读，像「国学入门课程」这种
+    "领域词 + 通用后缀" 的问法只能靠 2 字片段命中「国学」。
+    跨在停用词边界上的片段（如「学入」「门课」）会误伤
+    「伦理学入门」这类无关课程，所以先按停用词打掩码再取片段。
+    """
+    text = (message or "").strip()
+    if not text:
+        return []
+    terms, seen = [], set()
+    for chunk in _AGENT_SPLIT_RE.split(text):
+        if not chunk.strip():
+            continue
+        han = re.sub(r"[^\u4e00-\u9fffA-Za-z0-9]", "", chunk)
+        if not han:
+            continue
+        blocked = [False] * len(han)
+        for word in _AGENT_TERM_STOPWORDS:
+            start = han.find(word)
+            while start >= 0:
+                for index in range(start, start + len(word)):
+                    blocked[index] = True
+                start = han.find(word, start + 1)
+        for start in range(len(han) - 1):
+            if blocked[start] or blocked[start + 1]:
+                continue
+            term = han[start:start + 2]
+            if term.casefold() in seen:
+                continue
+            seen.add(term.casefold())
+            terms.append(term)
+            if len(terms) >= limit:
+                return terms
+    return terms
+
+
 _AGENT_COURSE_COLUMNS = (
     "c.title", "c.teacher", "c.institution", "c.category", "c.subcategory", "c.tags", "c.summary",
 )
@@ -858,6 +896,9 @@ def _search_agent_context(db, message, limit=5):
     """检索站内课程与字幕：课程看元数据相关度，字幕按问题关键词依次匹配。"""
     subject_terms = _subject_terms(message)
     courses = _search_agent_courses(db, message, subject_terms, limit)
+    if not courses:
+        # 学科词表没覆盖的领域（如「国学」）退回 2 字片段，避免整句 LIKE 命中 0 条
+        courses = _search_agent_courses(db, message, _agent_bigram_terms(message), limit)
     subtitles = []
     for term in _agent_query_terms(message):
         subtitles = search_subtitles(db, term, limit=limit)
