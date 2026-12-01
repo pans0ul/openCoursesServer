@@ -135,10 +135,10 @@
 - [ ] 重新跑 `scripts/ingest_bilibili.py` 更新课程封面（`cover_url` 字段）
 - [x] 配置 OpenRouter（`.env` 中的 `OPENROUTER_API_KEY`），启用 Agent 问答
 - [ ] 继续抓更多学科的 B 站公开课字幕
-- [ ] 接入 YouTube 公开课字幕（`scripts/ingest_youtube.py`）
-- [ ] 部署到公网服务器
-- [ ] 实现 API Key 鉴权和额度计数中间件
-- [ ] 申请接入审核后台（管理界面）
+- [x] 接入 YouTube 公开课字幕（`scripts/ingest_youtube.py`，已索引 81 门）
+- [ ] 部署到公网服务器（部署配置已就绪：`deploy/`、`doc/deploy.md`、备份脚本）
+- [x] 实现 API Key 鉴权和额度计数（账户级额度 + QPS + 用量统计）
+- [x] 申请接入审核后台（账户页「申请审核」，支持通过/驳回 + 邮件通知）
 - [ ] 中国大学 MOOC 官方接口对接（需 `ICOURSE_APP_ID` / `ICOURSE_APP_SECRET`）
 
 ---
@@ -170,3 +170,53 @@
 3. 验证字幕搜索和真实视频时间戳跳转。
 4. 本地完成 MCP 客户端互通测试，并验证 Agent 的课程咨询流程。
 5. 部署线上 MVP，补齐贡献文档，再开展服务器与 LLM 合作对接。
+
+
+---
+
+## 2026-11-30 P1 推进
+
+- **分类质量**：`taxonomy._RULES` 扩充（MIT 单集标题、中文经典、法学、医学、设计与心理等），新增 `scripts/reclassify.py`；待分类 76 → 2。
+- **B站分P字幕**：修复 `requests` 依赖（`requirements.txt`），按 BV 逐个重跑 `scripts/ingest_bilibili.py`，补齐分P字幕并刷新来源状态。
+- **站内评分**：新增 `course_ratings` 表与 `POST /api/courses/<id>/rating`；课程卡片支持 1–5 星打分，搜索返回 `my_rating`，聚合写入 `rating_value/rating_scale/rating_count`，来源标记为「站内用户评分」。
+- **真实客户端验证**：官方 `mcp` Python SDK 完成 initialize / tools/list / tools/call；官方 `a2a-sdk` 暴露不兼容后补齐 A2A JSON-RPC `POST /a2a`（`message/send`），Card `url` 指向 `/a2a`，并新增 `/.well-known/agent-card.json`。
+- **模型稳定性**：新增 `OPENROUTER_FALLBACK_MODELS`，主模型 429/5xx 时按序重试；仅主模型强制 provider 限制。
+- **合规**：新增 `/terms`、`/privacy`（模板，待法务确认）、`robots.txt`、`sitemap.xml`，申请弹窗与页脚接入。
+- **账户页**：支持中英切换（含 MCP 工具英文说明）；移动端 API Key 表格改为卡片布局。
+- **部署与运维**：`deploy/`（systemd/nginx）、`scripts/backup_db.py`、`doc/deploy.md`、GitHub Actions（单测 + JS 语法 + E2E）。
+
+### Cloudflare 前置 + CI 部署（1.5.1）
+
+- **真实 IP**：新增 `_client_ip()`，仅在本机回环（`TRUSTED_PROXY_IPS`，默认 `127.0.0.1,::1`）连接时信任 `CF-Connecting-IP` / `X-Real-IP` / `X-Forwarded-For`，避免公网伪造转发头绕过限流；限流、申请、登录、Agent 全部改用该解析结果。
+- **建表去锁**：用 `PRAGMA user_version` 标记 schema 版本，已初始化的库不再在每个进程首个请求执行 `executescript`；启动时以 120s 等待窗口完成迁移，避免 ingest 写库期间首个请求被锁后直接断开连接。
+- **部署**：新增 `.github/workflows/deploy.yml`（测试 → rsync → 重启 → 健康检查），`tests.yml` 支持 `workflow_call` 复用；`deploy/nginx.conf.example` 增加 Cloudflare Origin Certificate、静态资源 no-cache、可选 real_ip。
+- **文档**：`doc/deploy.md` 增加 Cloudflare 接入（SSL Full strict、缓存规则、100s 超时、Tunnel）、GitHub Actions 变量/密钥清单、语料库手工同步流程。
+- **字幕去重**：重跑 `ingest_bilibili.py` 会重复插入同一分P。`store_subtitles` 改为先删旧行再插入，并让 FTS 显式复用 `subtitles.rowid`；新增 `scripts/dedupe_subtitles.py` 清理存量，删除 169,589 条重复行（1,757,744 → 1,588,155），FTS 同步。
+
+### 静态文件泄漏修复 + Worker 骨架
+
+- **安全问题**：源站直接以仓库根目录做 `SimpleHTTPRequestHandler` 根，`/.env`、`/config.py`、`data/courses_catalog.db`、`/scripts/`、`/.git/HEAD` 都可被匿名下载（本机实测均返回 200）。新增 `static_path_allowed()` 白名单（页面 + `logos/` 图片 + `robots.txt`/`sitemap.xml`），`do_GET` 与 `do_HEAD` 共用；`deploy/nginx.conf.example` 增加 dotfile/源码/数据库 deny 作为兜底，但保留 `/.well-known/` 给 A2A Card。
+- **测试**：新增 `tests/test_static_exposure.py`，覆盖 `.env`/`config.py`/数据库/源码/`.git` 拒绝、页面与品牌资源放行、HEAD 同规则、`..` 穿越。
+- **边缘只读 API**：新增 `workers/guozhen-api/`（`/api/health`、`/api/search`、`/api/search_subtitles` + 静态页），不依赖 npm 运行时包，直接调 Turso `/v2/pipeline`。
+  - 课程搜索不再 `LEFT JOIN subtitles` 做全表 LIKE，改为课程字段 LIKE + FTS 命中 course_id，避免每次搜索读 159 万行。
+  - 字幕搜索 1–2 字直接返回 `hint`，不退回全表 `instr`；本地 Python 服务行为不变。
+  - 9 个 Node 测试（`node --test`）覆盖健康检查、FTS 路径、短词、错误降级、静态重写。
+- **静态资源构建**：新增 `scripts/build_worker_assets.py` 白名单复制到 `public/`，避免把 514MB 数据库与 `.env` 上传到 Workers Assets。
+- **文档**：新增 `doc/turso.md`（建库、导出、导入、Worker 部署、nginx 灰度回源、额度与 trigram 验证、未迁移边界），`README.md` 与 `doc/deploy.md` 增加入口；README 数据统计更新为 217 门 / 1,588,155 条 / 514MB。
+
+### Turso 真机导入与 Worker 验证（2026-12-01）
+
+- **实测环境**：Turso `aws-ap-southeast-1`，SQLite 3.47.0；`tokenize='trigram'` 可用（此前最大的未知项）。
+- **导出**：`scripts/export_for_turso.py` 生成 3,359 个分片 / 193.2 MB，10 秒完成。
+- **导入**：为跨境高延迟加了 `--batch`，把多条语句合并进一个 `/v2/pipeline`（默认 20，本次用 10），并支持 `TURSO_LIBSQL_URL` 自动转 `https://`。全量 1,588,155 行 + FTS 重建约 25 分钟；`courses` / `subtitles` / `subtitle_search` 行数一致。
+- **检索验证**：`"线性代数"` 命中 173 条、`"特征值"` 命中 1,763 条；课程 + 字幕 + 来源统计与本地库一致。
+- **Worker 本地验收**：`wrangler dev` 连真实 Turso，`/api/health`、`/api/search`、`/api/search_subtitles`、静态页全部通过；`wrangler deploy --dry-run` 通过（17 个静态资源）。
+- **测试**：新增 `tests/test_turso_import.py`（批量、断点续传、UNIQUE 容错、错误中止），单测总数 114。
+
+### Worker 线上部署（2026-12-01）
+
+- **地址**：`https://guozhen-api.pans0ul.workers.dev`（Workers 免费档，`workers_dev` 开启、`preview_urls` 关闭）。
+- **secrets**：`TURSO_URL` / `TURSO_TOKEN` 通过 `wrangler secret put` 写入，未进仓库。
+- **线上验收**：`/api/health` 217 门 / 1,588,155 条；`/api/search?q=线性代数` 正常；`/api/search_subtitles?q=特征值` 0.6s；静态页 200；`/.env`、`/config.py`、`/api/account` 404。
+- **性能**：统计与 FTS 命中改为并行请求，搜索从 1.8s 降到约 1.1–1.5s（本地经代理测）。
+- **部署环境**：本机直连 Cloudflare 超时，需临时把 Clash 切到全局；已封装 `/tmp/opencode/clash_toggle.py` 并在部署后恢复 rule 模式。
