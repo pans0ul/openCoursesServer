@@ -1,0 +1,233 @@
+# 迁移到 Cloudflare Workers + Turso
+
+目标：页面和只读 API 跑在 Cloudflare 边缘，课程与字幕数据放 Turso（libSQL），
+绕开 D1 免费档「单库 500MB」的限制（当前库 514MB）。
+
+## 1. 为什么不是 D1
+
+| | D1 免费档 | Turso 免费档 |
+| --- | --- | --- |
+| 单库容量 | 500MB | 5GB |
+| 行读 | 500 万/天 | 5 亿/月 |
+| 行写 | 10 万/天 | 1000 万/月 |
+| FTS5 | 支持 | 支持，trigram 已实测可用 |
+
+当前 `subtitles` 有 1,588,155 行。一次全表 `LIKE`/`instr` 查询就会消耗 159 万行读，
+按 D1 的 500 万行/天只够查 3 次；按 Turso 的 5 亿行/月也只够查 300 次。
+所以边缘版**必须避免扫描字幕表**，只用 FTS5 索引检索（见第 7 节）。
+
+## 2. 建库
+
+```bash
+# 安装 CLI（macOS/Linux）
+curl -sSfL https://get.tur.so/install.sh | bash
+
+turso auth login
+
+# 选离主要用户最近的 region；具体可选值以 `turso db create --help` 为准
+turso db create guozhen --location aws-us-east-1
+
+turso db show guozhen --url          # 得到 libsql://... 或 https://...
+turso db tokens create guozhen       # 得到 token，只显示一次（过期参数以 --help 为准）
+```
+
+2026-12-01 实测：`aws-ap-southeast-1`（新加坡），SQLite 3.47.0，`tokenize='trigram'` 正常。
+
+工作目录记下两个值：
+
+```bash
+export TURSO_URL="https://guozhen-<org>.turso.io"
+export TURSO_TOKEN="eyJ..."
+```
+
+如果 `turso db show` 给的是 `libsql://guozhen-<org>.turso.io`，
+把协议换成 `https://` 即可。
+
+> Worker 里请使用 `https://` 地址（`libsql://` 是给客户端 SDK 用的，
+> 直接拼 `/v2/pipeline` 需要 HTTP 端点）。
+
+## 3. 导出
+
+```bash
+python3 scripts/export_for_turso.py --out data/turso
+```
+
+2026-12-01 实测产物：3,359 个文件 / 193.2 MB（字幕 3,177 片 + FTS 重建 176 片），耗时约 10 秒。
+
+产物：
+
+- `00-schema.sql`：从本地 `sqlite_master` 读出的表 / 索引 / FTS5 定义
+- `10-users.sql` … `80-access_applications.sql`：按表分片，每条 INSERT 500 行
+- `90-fts-*.sql`：按 rowid 区间重建 `subtitle_search`
+
+不导出的内容：
+
+- `user_sessions`：迁移后重新登录，避免把线上会话带到新库
+- FTS5 影子表（`subtitle_search_data/_idx/_content/_docsize/_config`）：
+  由 `90-fts-*.sql` 从 `subtitles` 重建
+
+先本地验证（不连网）：
+
+```bash
+python3 scripts/turso_import.py --dir data/turso --dry-run
+```
+
+## 4. 导入
+
+```bash
+export TURSO_URL="https://guozhen-<org>.turso.io"
+export TURSO_TOKEN="eyJ..."
+
+python3 scripts/turso_import.py --dir data/turso --batch 10
+```
+
+`TURSO_URL` 不设时会自动读取 `TURSO_LIBSQL_URL` 并把 `libsql://` 换成 `https://`。
+
+跨境单条往返约 1 秒，`--batch 10` 把 10 条语句合并到一个 `/v2/pipeline` 请求，
+本次 1,588,155 行 + FTS 重建实际耗时约 25 分钟。`--batch` 默认 20，
+请求体过大被拒时降到 10 或 5。
+
+特性：
+
+- 只走 Turso HTTP `/v2/pipeline`，不需要 CLI 或 SDK
+- 进度写入 `data/turso/.progress.json`，中断后重跑会续传
+- 429/5xx 指数退避重试；`UNIQUE constraint failed` 视为已写入
+- 想从头重来：`--no-resume`
+
+写入量估算：字幕 1,588,155 行 + FTS 重建 1,588,155 行 ≈ 318 万行，
+占免费额度 1000 万行/月的一部分。重复迁移同一个库会重复计费，
+建议每次新建空库再导入。
+
+导入完成后抽查：
+
+```bash
+turso db shell guozhen "SELECT count(*) FROM courses;"
+turso db shell guozhen "SELECT count(*) FROM subtitles;"
+turso db shell guozhen "SELECT count(*) FROM subtitle_search;"
+turso db shell guozhen \
+  "SELECT count(*) FROM subtitle_search WHERE subtitle_search MATCH '\"线性代数\"';"
+```
+
+## 5. 部署 Worker
+
+```bash
+cd workers/guozhen-api
+npm install                     # 只装 wrangler
+npx wrangler login              # 或在 CI 里用 CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID
+
+npx wrangler secret put TURSO_URL
+npx wrangler secret put TURSO_TOKEN
+
+npm run deploy                  # 会先把静态文件复制到 public/
+```
+
+验收：
+
+```bash
+curl -s https://guozhen-api.<subdomain>.workers.dev/api/health | jq
+curl -s 'https://guozhen-api.<subdomain>.workers.dev/api/search?q=线性代数&limit=3' | jq '.count'
+curl -s 'https://guozhen-api.<subdomain>.workers.dev/api/search_subtitles?q=特征值&limit=3' | jq
+```
+
+`/api/health` 返回 `runtime: "cloudflare-workers"` 才说明命中的是新 Worker。
+
+### 已部署实例（2026-12-01）
+
+```text
+https://guozhen-api.pans0ul.workers.dev
+```
+
+线上验收结果：
+
+| 接口 | 结果 |
+| --- | --- |
+| `/api/health` | 217 门课 / 1,588,155 条字幕 / 5 个来源 |
+| `/api/search?q=线性代数` | 命中课程正常，带字幕片段数与引用 |
+| `/api/search_subtitles?q=特征值` | 0.6s，返回时间戳和课程名 |
+| `/`、`/about`、`/account`、`/logos/*` | 200 |
+| `/.env`、`/config.py`、`/api/account` | 404 |
+
+Worker 的 `/api/health` 不再返回 `mcp_endpoint` / `a2a_endpoint`，
+改为 `capabilities: ["search", "search_subtitles"]`，避免客户端误连未迁移接口。
+
+> 国内网络直连 `api.cloudflare.com` 会超时，部署时需让 wrangler 走代理；
+> 也可以改用 `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`，避免浏览器授权。
+
+## 6. 域名与回源
+
+两条路线，按迁移进度选：
+
+**A. 全量切边缘（只读 MVP）**
+
+- Cloudflare 控制台 → Workers → 绑定 `guozhen.kamaday.com`
+- 静态页面与 `/api/search*`、`/api/health` 由 Worker 提供
+- 账户、评分、Agent、申请等接口暂不可用
+
+**B. 逐步切换（推荐先跑这段）**
+
+- 主域名仍指向源站 nginx
+- 在 nginx 里只把只读接口反代到 Worker：
+
+```nginx
+location ~ ^/api/(search|search_subtitles|health)$ {
+    proxy_pass https://guozhen-api.<subdomain>.workers.dev;
+    proxy_set_header Host guozhen-api.<subdomain>.workers.dev;
+    proxy_set_header CF-Connecting-IP $remote_addr;
+}
+```
+
+确认搜索正常后再迁页面，出问题直接删掉这段 location 即可回退。
+
+## 7. 中文检索与额度
+
+`subtitle_search` 使用 `tokenize='trigram'`，所以：
+
+- **3 个字符以上**才能走 `MATCH`；Worker 对 1–2 字查询直接返回
+  `{"results":[],"hint":"字幕检索至少需要 3 个字符"}`
+- 课程搜索不再 `LEFT JOIN subtitles`，改为「课程字段 LIKE + FTS 命中的课程 id」，
+  避免每次搜索扫 159 万行
+- 本地 `scripts/server.py` 仍保留 `instr` 短词查询，两者行为不完全一致
+
+trigram 已实测可用：
+
+| 查询 | 结果 |
+| --- | --- |
+| `count(*) FROM courses` | 217 |
+| `count(*) FROM subtitles` | 1,588,155 |
+| `count(*) FROM subtitle_search` | 1,588,155 |
+| `MATCH '"线性代数"'` | 173 |
+| `MATCH '"特征值"'` | 1,763 |
+
+本地 `wrangler dev` 连真实 Turso 验证过 `/api/health`、`/api/search`、
+`/api/search_subtitles` 和静态页。若换 region 或换服务商后出现
+`no such tokenizer: trigram`，边缘化方案需要退回源站，或把 FTS 换成外部搜索引擎。
+
+## 8. 未迁移的能力
+
+以下接口仍由 `scripts/server.py` 提供，Worker 返回 404 + `hint`：
+
+- 登录 / 注册 / 登出、账户页、API Key 管理
+- 站内评分 `POST /api/courses/<id>/rating`
+- Agent 对话 `/api/agent`、课程申请 `/api/apply`
+- MCP `/ai-mcp/streamable/mcp`、A2A `/.well-known/agent.json`
+- 管理后台接口
+
+原因：密码哈希是 PBKDF2-SHA256 310,000 次迭代，超过 Workers 免费档 10ms CPU；
+MCP Streamable HTTP 需要长连接与状态存储，也不适合当前只读 Worker。
+
+## 9. 数据更新
+
+改完源站数据库后的同步顺序：
+
+1. `python3 scripts/backup_db.py` 备份
+2. 重新导出：`python3 scripts/export_for_turso.py --out data/turso`
+3. 新建一个 Turso 库（避免 UNIQUE 冲突与重复计费）
+4. 导入 → 更新 Worker 的 `TURSO_URL` 与 `TURSO_TOKEN`
+5. `/api/health` 核对课程数与字幕数
+
+## 10. 安全说明
+
+- Worker 只读取数据库，token 用 `wrangler secret` 保存，不进仓库
+- 导出文件含 `users` / `user_api_keys`（密码与 key 均为哈希），
+  `data/turso/` 已被 `.gitignore` 覆盖，不要提交
+- 源站静态服务已改为白名单，`/.env`、`/config.py`、数据库、源码不再可下载

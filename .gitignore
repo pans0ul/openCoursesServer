@@ -6,3 +6,9 @@ data/
 
 config.py
 *.swp
+
+# Worker 生成物
+workers/guozhen-api/public/
+workers/guozhen-api/node_modules/
+workers/guozhen-api/.wrangler/
+workers/guozhen-api/.dev.vars

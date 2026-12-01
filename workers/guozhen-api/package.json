@@ -1,0 +1,16 @@
+{
+  "name": "guozhen-api",
+  "private": true,
+  "version": "1.5.1",
+  "type": "module",
+  "description": "果真Server 公开课索引的 Cloudflare Worker 只读 API",
+  "scripts": {
+    "build:assets": "python3 ../../scripts/build_worker_assets.py",
+    "dev": "npm run build:assets && wrangler dev",
+    "deploy": "npm run build:assets && wrangler deploy",
+    "check": "node --check src/index.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
