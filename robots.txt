@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /a2a
+Disallow: /ai-mcp/
+Disallow: /account
+
+# 课程索引与关于页可被收录
+Sitemap: https://guozhen.kamaday.com/sitemap.xml

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta name="theme-color" content="#ffffff"/>
+  <title>隐私政策 · 果真Server</title>
+  <link rel="icon" type="image/svg+xml" href="/logos/favicon-zh.svg?v=20261129"/>
+  <link rel="stylesheet" href="styles.css"/>
+  <style>
+    .legal-page{max-width:760px;margin:0 auto;padding:56px 24px 72px}
+    .legal-page h1{font-size:36px;font-weight:500;line-height:1.2;letter-spacing:-.5px;margin:0 0 8px;color:#1c1c1e}
+    .legal-page .meta{font-size:13px;color:#8e91a0;margin-bottom:32px}
+    .legal-page h2{font-size:22px;font-weight:500;line-height:1.3;letter-spacing:0;margin:32px 0 12px;color:#1c1c1e}
+    .legal-page p,.legal-page li{font-size:16px;line-height:1.9;color:#555a6a}
+    .legal-page ul{padding-left:20px;margin:8px 0}
+    .legal-note{border:1px solid #eef0f3;background:#fff8e0;color:#746019;border-radius:16px;
+      padding:16px 20px;font-size:13px;line-height:1.6;margin-bottom:28px}
+    .legal-back{display:inline-block;margin-bottom:24px;font-size:14px;font-weight:500;color:#4262ff}
+    .legal-back:hover{color:#2a41b6}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span></a>
+    <nav class="main-nav"><a href="/">发现课程</a><a href="/about">关于</a><a href="/privacy" class="active" aria-current="page">隐私政策</a></nav>
+    <div class="top-actions"><a class="apply-open-btn" href="/">返回首页</a></div>
+  </header>
+
+  <main class="legal-page">
+    <a class="legal-back" href="/">← 返回首页</a>
+    <h1>隐私政策</h1>
+    <div class="meta">最后更新：2026-11-30 · 适用于 guozhen.kamaday.com 及其 API / MCP / A2A 服务</div>
+
+    <div class="legal-note">本文是项目自用的隐私政策模板，正式对外运营前请由法务按实际主体、适用法律与商业模式复核。</div>
+
+    <h2>1. 我们收集什么</h2>
+    <ul>
+      <li>账号信息：邮箱、昵称、密码哈希（PBKDF2-SHA256，不保存明文）。</li>
+      <li>API Key：只保存哈希与前缀，完整 Key 仅在创建时显示一次。</li>
+      <li>用量记录：调用时间、Key、接口或工具名；保留 180 天，用于额度与统计。</li>
+      <li>会话：HttpOnly Cookie（30 天），用于保持登录状态。</li>
+      <li>申请接入：姓名/机构、联系邮箱、平台与用途描述。</li>
+    </ul>
+
+    <h2>2. 我们不收集什么</h2>
+    <p>我们不记录你在原平台观看的课程、播放进度或收藏内容；收藏仅保存在你浏览器的 localStorage。</p>
+
+    <h2>3. 用途与共享</h2>
+    <ul>
+      <li>提供登录、额度统计、申请审核与邮件通知。</li>
+      <li>课程问答会把你输入的问题与站内检索结果发送给 LLM 服务商（默认 OpenRouter）；请勿输入敏感个人信息。</li>
+      <li>除法律要求外，我们不向第三方出售或共享你的账号信息。</li>
+    </ul>
+
+    <h2>4. 保留与删除</h2>
+    <p>账号与用量数据在账号存续期间保留；注销或删除请求可发邮件至 <a href="mailto:idvdpans0ul@163.com">idvdpans0ul@163.com</a>，我们会在 30 天内处理。</p>
+
+    <h2>5. 安全</h2>
+    <p>密码与 API Key 均以哈希形式存储，会话 Cookie 设置为 HttpOnly + SameSite=Strict。请勿在公共设备保存登录状态。</p>
+
+    <h2>6. 变更</h2>
+    <p>隐私政策更新后会在本页更新日期；继续使用服务视为接受更新后的政策。</p>
+
+  </main>
+
+  <footer>
+    <a class="brand footer-brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span></a>
+    <span>真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
+    <span>© 2026 果真Server</span>
+  </footer>
+</body>
+</html>
