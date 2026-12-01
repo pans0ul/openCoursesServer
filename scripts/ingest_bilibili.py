@@ -245,6 +245,13 @@ def refresh_stats(s):
 
 def store_subtitles(db, course_cid, bvid, page_cid, subs):
     video_id = f"{bvid}-{page_cid}"
+    # 重跑同一分P时先清掉旧数据，避免字幕重复累积
+    old = [row[0] for row in db.execute(
+        "SELECT rowid FROM subtitles WHERE course_id=? AND video_id=?", (course_cid, video_id))]
+    if old:
+        marks = ",".join("?" for _ in old)
+        db.execute(f"DELETE FROM subtitle_search WHERE rowid IN ({marks})", old)
+        db.execute(f"DELETE FROM subtitles WHERE rowid IN ({marks})", old)
     added = 0
     for seg in subs:
         text = (seg.get("content") or "").strip()
@@ -252,13 +259,14 @@ def store_subtitles(db, course_cid, bvid, page_cid, subs):
             continue
         start_ms = int(float(seg.get("from", 0)) * 1000)
         end_ms   = int(float(seg.get("to",   0)) * 1000)
-        db.execute(
+        cur = db.execute(
             "INSERT INTO subtitles(course_id,video_id,text,start_ms,end_ms,source_url) VALUES(?,?,?,?,?,?)",
             (course_cid, video_id, text, start_ms, end_ms, "")
         )
+        # 显式复用 subtitles 的 rowid，保证 FTS 与字幕行永久一一对应
         db.execute(
-            "INSERT INTO subtitle_search(text,course_id,video_id,start_ms,end_ms) VALUES(?,?,?,?,?)",
-            (text, course_cid, video_id, start_ms, end_ms)
+            "INSERT INTO subtitle_search(rowid,text,course_id,video_id,start_ms,end_ms) VALUES(?,?,?,?,?,?)",
+            (cur.lastrowid, text, course_cid, video_id, start_ms, end_ms)
         )
         added += 1
     return added
