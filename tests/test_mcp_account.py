@@ -5,6 +5,7 @@ import tempfile
 import threading
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -40,6 +41,8 @@ class AccountMCPTests(unittest.TestCase):
     def setUp(self):
         with server._QPS_LOCK:
             server._QPS_EVENTS.clear()
+        with server._RATE_LOCK:
+            server._RATE_BUCKETS.clear()
         AccountMCPTests.counter += 1
         number = AccountMCPTests.counter
         self.email = f"mcp{number}@example.com"
@@ -74,6 +77,9 @@ class AccountMCPTests(unittest.TestCase):
             except json.JSONDecodeError:
                 body = raw
             return error.code, body, error.headers
+
+    def client_json(self, method, path, payload=None, headers=None):
+        return self.request(method, path, payload, headers=headers)
 
     def mcp(self, payload, key=None, session=None):
         headers = {"x-api-key": key or self.key}
@@ -145,7 +151,7 @@ class AccountMCPTests(unittest.TestCase):
             "GET", "/.well-known/agent.json",
             headers={"Host": "guozhen.kamaday.com", "X-Forwarded-Proto": "https"})
         self.assertEqual(status, 200)
-        self.assertEqual(card["url"], "https://guozhen.kamaday.com")
+        self.assertEqual(card["url"], "https://guozhen.kamaday.com/a2a")
         self.assertEqual([skill["id"] for skill in card["skills"]], list(server.MCP_TOOLS))
         self.assertEqual(len(card["skills"]), 8)
 
@@ -160,6 +166,26 @@ class AccountMCPTests(unittest.TestCase):
                                     headers={"x-api-key": "gzs_invalid"})
         self.assertEqual(status, 401)
 
+    def test_a2a_jsonrpc_message_send(self):
+        payload = {"jsonrpc": "2.0", "id": "rpc-1", "method": "message/send",
+                   "params": {"message": {"messageId": "m-1", "role": "user",
+                                          "parts": [{"kind": "text", "text": "今天天气怎么样"}]}}}
+        status, body, _ = self.request("POST", "/a2a", payload,
+                                       headers={"x-api-key": self.key})
+        self.assertEqual(status, 200, body)
+        result = body["result"]
+        self.assertEqual(result["kind"], "task")
+        self.assertEqual(result["status"]["state"], "completed")
+        self.assertTrue(result["artifacts"][0]["parts"][0]["text"])
+
+        status, _, _ = self.request("POST", "/a2a", payload)
+        self.assertEqual(status, 401)
+        status, body, _ = self.request(
+            "POST", "/a2a", {"jsonrpc": "2.0", "id": "rpc-2", "method": "tasks/get"},
+            headers={"x-api-key": self.key})
+        self.assertEqual(status, 404)
+        self.assertEqual(body["error"]["code"], -32601)
+
     def test_a2a_task_with_key_runs_and_counts_usage(self):
         payload = {"id": "t", "sessionId": "s",
                    "message": {"parts": [{"type": "text", "text": "今天天气怎么样"}]}}
@@ -173,6 +199,153 @@ class AccountMCPTests(unittest.TestCase):
         self.assertEqual(usage["totals"]["api_calls"], 1)
         capability = {(row["kind"], row["capability"]) for row in usage["by_capability"]}
         self.assertIn(("api", "/a2a/tasks/send"), capability)
+
+    def test_admin_endpoints_require_admin(self):
+        for path in ("/api/admin/applications", "/api/admin/summary"):
+            with self.subTest(path=path):
+                status, body, _ = self.request("GET", path, headers=self.cookie)
+                self.assertEqual(status, 403, body)
+                self.assertIn("管理员", body["error"])
+        status, _, _ = self.request("GET", "/api/admin/applications")
+        self.assertEqual(status, 401)
+
+    def test_admin_can_list_and_decide_applications(self):
+        _, applied, _ = self.client_json("POST", "/api/apply", {
+            "type": "personal", "name": "审核对象", "contact": "apply@example.com",
+            "plan": "personal_free", "description": "申请说明"})
+        app_id = applied["app_id"]
+
+        with mock.patch.object(server.cfg, "ADMIN_EMAILS", self.email):
+            status, data, _ = self.request("GET", "/api/admin/applications", headers=self.cookie)
+            self.assertEqual(status, 200, data)
+            self.assertTrue(any(row["id"] == app_id for row in data["applications"]))
+            self.assertGreaterEqual(data["counts"].get("pending", 0), 1)
+
+            status, data, _ = self.request(
+                "POST", f"/api/admin/applications/{app_id}", {"status": "approved"}, headers=self.cookie)
+            self.assertEqual(status, 200, data)
+            self.assertEqual(data["status"], "approved")
+            self.assertFalse(data["email"]["configured"])
+
+            status, _, _ = self.request(
+                "POST", f"/api/admin/applications/{app_id}", {"status": "nope"}, headers=self.cookie)
+            self.assertEqual(status, 400)
+            status, _, _ = self.request(
+                "POST", "/api/admin/applications/999999", {"status": "approved"}, headers=self.cookie)
+            self.assertEqual(status, 404)
+
+        with server.connect() as db:
+            status_in_db = db.execute(
+                "SELECT status FROM access_applications WHERE id=?", (app_id,)).fetchone()[0]
+        self.assertEqual(status_in_db, "approved")
+
+    def test_anonymous_agent_is_rate_limited(self):
+        with mock.patch.object(server.cfg, "RATE_LIMIT_AGENT_PER_HOUR", 1):
+            first, _, _ = self.request("POST", "/api/agent", {"message": "今天天气怎么样"})
+            second, body, _ = self.request("POST", "/api/agent", {"message": "今天天气怎么样"})
+        self.assertEqual(first, 200)
+        self.assertEqual(second, 429)
+        self.assertIn("频繁", body["error"])
+
+    def test_public_search_is_rate_limited(self):
+        with mock.patch.object(server.cfg, "RATE_LIMIT_SEARCH_PER_MIN", 2):
+            query = urllib.parse.quote("线性代数")
+            codes = [self.request("GET", f"/api/search?q={query}")[0] for _ in range(3)]
+        self.assertEqual(codes, [200, 200, 429])
+
+    def test_auth_attempts_are_rate_limited(self):
+        with server._RATE_LOCK:
+            server._RATE_BUCKETS.clear()  # 注册时已写入 auth 桶，先清空再验证限流
+        with mock.patch.object(server.cfg, "RATE_LIMIT_AUTH_PER_10MIN", 1):
+            first, _, _ = self.request("POST", "/api/auth/login",
+                                       {"email": "nobody@example.com", "password": "password123"})
+            second, body, _ = self.request("POST", "/api/auth/login",
+                                           {"email": "nobody@example.com", "password": "password123"})
+        self.assertEqual(first, 401)
+        self.assertEqual(second, 429)
+        self.assertIn("频繁", body["error"])
+
+    def seed_rating_course(self, course_id="rate-1", title="评分测试课程"):
+        with server.connect() as db:
+            db.execute("""INSERT OR REPLACE INTO courses(
+                id,platform,title,category,subcategory,course_type,access_type,url,updated_at
+            ) VALUES(?,?,?,?,?,?,?,?,?)""",
+                       (course_id, "测试平台", title, "数学与统计", "线性代数", "课程", "free",
+                        "https://example.test/rate", "2026-01-01"))
+
+    def test_rating_requires_login_and_validates_input(self):
+        self.seed_rating_course()
+        status, _, _ = self.request("POST", "/api/courses/rate-1/rating", {"value": 5})
+        self.assertEqual(status, 401)
+        status, _, _ = self.request("POST", "/api/courses/rate-1/rating", {"value": 6},
+                                    headers=self.cookie)
+        self.assertEqual(status, 400)
+        status, _, _ = self.request("POST", "/api/courses/rate-1/rating", {"value": "5"},
+                                    headers=self.cookie)
+        self.assertEqual(status, 400)
+        status, _, _ = self.request("POST", "/api/courses/nope/rating", {"value": 5},
+                                    headers=self.cookie)
+        self.assertEqual(status, 404)
+
+    def test_rating_aggregates_and_updates_per_user(self):
+        self.seed_rating_course(course_id="rate-2", title="评分聚合课程")
+        status, body, _ = self.request("POST", "/api/courses/rate-2/rating", {"value": 4},
+                                       headers=self.cookie)
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["rating"]["value"], 4.0)
+        self.assertEqual(body["rating"]["count"], 1)
+        self.assertEqual(body["rating"]["source"], "站内用户评分")
+
+        # 同一用户改评分：人数不变、分数更新
+        status, body, _ = self.request("POST", "/api/courses/rate-2/rating", {"value": 5},
+                                       headers=self.cookie)
+        self.assertEqual(body["rating"]["value"], 5.0)
+        self.assertEqual(body["rating"]["count"], 1)
+
+        # 第二个用户给 3 分 → 平均 4.0
+        status, _, headers = self.request("POST", "/api/auth/register",
+                                          {"email": "rater2@example.com", "password": "password123",
+                                           "name": "第二人"})
+        self.assertEqual(status, 200)
+        second_cookie = {"Cookie": headers["Set-Cookie"].split(";")[0]}
+        status, body, _ = self.request("POST", "/api/courses/rate-2/rating", {"value": 3},
+                                       headers=second_cookie)
+        self.assertEqual(body["rating"]["value"], 4.0)
+        self.assertEqual(body["rating"]["count"], 2)
+
+        # 搜索返回我的评分（仅登录时）
+        query = urllib.parse.quote("评分聚合课程")
+        status, data, _ = self.request("GET", f"/api/search?q={query}", headers=self.cookie)
+        self.assertEqual(status, 200)
+        self.assertEqual(data["results"][0]["my_rating"], 5)
+        self.assertEqual(data["results"][0]["rating_count"], 2)
+        status, data, _ = self.request("GET", f"/api/search?q={query}")
+        self.assertIsNone(data["results"][0].get("my_rating"))
+
+    def test_forwarded_ip_separates_rate_limit_buckets(self):
+        payload = {"type": "personal", "name": "限流测试", "contact": "rate@example.com",
+                   "plan": "personal_free"}
+        for _ in range(server.APPLY_RATE_LIMIT):
+            status, _, _ = self.request("POST", "/api/apply", payload,
+                                        headers={"X-Real-IP": "198.51.100.1"})
+            self.assertEqual(status, 200)
+        status, _, _ = self.request("POST", "/api/apply", payload,
+                                    headers={"X-Real-IP": "198.51.100.1"})
+        self.assertEqual(status, 429)
+        # 换一个真实 IP 不应受影响
+        status, _, _ = self.request("POST", "/api/apply", payload,
+                                    headers={"X-Real-IP": "198.51.100.2"})
+        self.assertEqual(status, 200)
+
+    def test_legal_pages_and_robots(self):
+        for path, marker in (("/terms", "服务条款"), ("/privacy", "隐私政策")):
+            with self.subTest(path=path):
+                status, body, _ = self.request("GET", path)
+                self.assertEqual(status, 200)
+                self.assertIn(marker, body)
+        status, body, _ = self.request("GET", "/robots.txt")
+        self.assertEqual(status, 200)
+        self.assertIn("Disallow: /api/", body)
 
     def test_static_assets_revalidate_and_api_does_not(self):
         status, _, headers = self.request("GET", "/")
@@ -482,6 +655,52 @@ class PublicUrlTests(unittest.TestCase):
                                "https://guozhen.kamaday.com/ai-mcp/streamable/mcp"):
             self.assertEqual(server.mcp_public_url(handler),
                              "https://guozhen.kamaday.com/ai-mcp/streamable/mcp")
+
+
+class ClientIpTests(unittest.TestCase):
+    """反代/Cloudflare 场景下的真实 IP 解析。"""
+
+    @staticmethod
+    def fake_handler(peer, headers=None):
+        class FakeHandler:
+            pass
+
+        FakeHandler.client_address = (peer, 0)
+        FakeHandler.headers = headers or {}
+        return FakeHandler()
+
+    def test_direct_public_peer_ignores_forwarded_headers(self):
+        # 公网直连时伪造 CF-Connecting-IP / X-Forwarded-For 不能绕过限流
+        ip = server._client_ip(self.fake_handler("203.0.113.9", {
+            "CF-Connecting-IP": "1.1.1.1",
+            "X-Real-IP": "2.2.2.2",
+            "X-Forwarded-For": "3.3.3.3",
+        }))
+        self.assertEqual(ip, "203.0.113.9")
+
+    def test_trusted_proxy_prefers_cloudflare_header(self):
+        ip = server._client_ip(self.fake_handler("127.0.0.1", {
+            "CF-Connecting-IP": "198.51.100.7",
+            "X-Real-IP": "10.0.0.1",
+            "X-Forwarded-For": "10.0.0.2",
+        }))
+        self.assertEqual(ip, "198.51.100.7")
+
+    def test_trusted_proxy_uses_forwarded_chain_first_hop(self):
+        ip = server._client_ip(self.fake_handler("::1", {
+            "X-Forwarded-For": "198.51.100.8, 10.0.0.2",
+        }))
+        self.assertEqual(ip, "198.51.100.8")
+
+    def test_trusted_proxy_without_headers_uses_peer(self):
+        self.assertEqual(server._client_ip(self.fake_handler("127.0.0.1")), "127.0.0.1")
+
+    def test_trusted_proxy_ignores_blank_headers(self):
+        ip = server._client_ip(self.fake_handler("127.0.0.1", {
+            "CF-Connecting-IP": "   ",
+            "X-Real-IP": "",
+        }))
+        self.assertEqual(ip, "127.0.0.1")
 
 
 class UsageRetentionTests(unittest.TestCase):

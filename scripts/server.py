@@ -60,6 +60,7 @@ except ImportError:
         OPENROUTER_API_KEY = os.environ.get("OPENROUTER_API_KEY", "")
         OPENROUTER_BASE_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
         OPENROUTER_MODEL = os.environ.get("OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free")
+        OPENROUTER_FALLBACK_MODELS = os.environ.get("OPENROUTER_FALLBACK_MODELS", "")
         OPENROUTER_PROVIDER = os.environ.get("OPENROUTER_PROVIDER", "baidu")
         OPENROUTER_REASONING = os.environ.get("OPENROUTER_REASONING", "1") not in ("0", "false", "False")
         OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
@@ -87,14 +88,19 @@ except ImportError:
         API_KEY_QPS = int(os.environ.get("API_KEY_QPS", "2"))
         MCP_PUBLIC_URL = os.environ.get("MCP_PUBLIC_URL", "")
         SITE_PUBLIC_URL = os.environ.get("SITE_PUBLIC_URL", "")
+        ADMIN_EMAILS = os.environ.get("ADMIN_EMAILS", "")
+        RATE_LIMIT_APPLY_PER_HOUR = int(os.environ.get("RATE_LIMIT_APPLY_PER_HOUR", "5"))
+        RATE_LIMIT_AGENT_PER_HOUR = int(os.environ.get("RATE_LIMIT_AGENT_PER_HOUR", "20"))
+        RATE_LIMIT_SEARCH_PER_MIN = int(os.environ.get("RATE_LIMIT_SEARCH_PER_MIN", "120"))
+        RATE_LIMIT_AUTH_PER_10MIN = int(os.environ.get("RATE_LIMIT_AUTH_PER_10MIN", "30"))
 
 DB_PATH = cfg.DB_PATH
 
+# 建表与一次性数据迁移的版本号；改动 schema 或迁移逻辑时 +1
+SCHEMA_VERSION = 2
+
 # ── 数据库 ────────────────────────────────────────────────────────────────
-def connect():
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB_PATH)
-    db.row_factory = sqlite3.Row
+def _initialize_database(db):
     db.executescript("""
         CREATE TABLE IF NOT EXISTS courses (
             id TEXT PRIMARY KEY,
@@ -142,6 +148,17 @@ def connect():
             text,course_id UNINDEXED,video_id UNINDEXED,start_ms UNINDEXED,end_ms UNINDEXED,
             tokenize='trigram'
         );
+        CREATE TABLE IF NOT EXISTS course_ratings (
+            user_id INTEGER NOT NULL,
+            course_id TEXT NOT NULL,
+            value INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_id, course_id),
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
+            FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS course_ratings_course ON course_ratings(course_id);
         CREATE TABLE IF NOT EXISTS sources (
             id TEXT PRIMARY KEY,
             label TEXT NOT NULL,
@@ -223,6 +240,7 @@ def connect():
     # 迁移：为现有课程补充分类、收费状态和评价字段；不覆盖已有值。
     cols = [r[1] for r in db.execute("PRAGMA table_info(courses)")]
     migrations = {
+        "category": "TEXT DEFAULT ''",
         "cover_url": "TEXT DEFAULT ''",
         "subcategory": "TEXT DEFAULT ''",
         "tags": "TEXT DEFAULT ''",
@@ -268,10 +286,51 @@ def connect():
         db.execute(f"DELETE FROM courses WHERE id IN ({placeholders})", removed_course_ids)
     db.execute("DELETE FROM sources WHERE id='study163' OR label='网易云课堂'")
     db.execute("DELETE FROM sources WHERE id='icourses'")
+    db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+    db.commit()
+
+
+_SCHEMA_READY = set()
+_SCHEMA_LOCK = threading.Lock()
+
+
+def _schema_is_current(db):
+    try:
+        return int(db.execute("PRAGMA user_version").fetchone()[0]) >= SCHEMA_VERSION
+    except (sqlite3.Error, TypeError, ValueError):
+        return False
+
+
+def connect(prepare_timeout=5):
+    """打开连接；建表/迁移只对每个数据库文件执行一次，避免每次请求抢占写锁。
+
+    prepare_timeout：等待写锁的最长秒数。请求路径用默认值，进程启动时可传更大的值。
+    """
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(DB_PATH, timeout=10)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA journal_mode=WAL")
+    db.execute("PRAGMA synchronous=NORMAL")
+    db.execute("PRAGMA busy_timeout=15000")
+    key = str(DB_PATH.resolve())
+    if key not in _SCHEMA_READY:
+        with _SCHEMA_LOCK:
+            if key not in _SCHEMA_READY:
+                if not _schema_is_current(db):
+                    deadline = time.monotonic() + prepare_timeout
+                    while True:
+                        try:
+                            _initialize_database(db)
+                            break
+                        except sqlite3.OperationalError as error:
+                            if "locked" not in str(error) or time.monotonic() >= deadline:
+                                raise
+                            time.sleep(0.5)
+                _SCHEMA_READY.add(key)
     return db
 
 
-SERVER_VERSION = "1.2.0"
+SERVER_VERSION = "1.5.1"
 STARTED_AT = ""
 
 
@@ -434,6 +493,15 @@ def _session_token(handler):
         return ""
 
 
+def _admin_emails():
+    raw = getattr(cfg, "ADMIN_EMAILS", "") or ""
+    return {email.strip().lower() for email in raw.split(",") if email.strip()}
+
+
+def _is_admin(user):
+    return bool(user and user["email"].lower() in _admin_emails())
+
+
 def _public_key(row):
     return {"id": row["id"], "name": row["name"], "prefix": row["secret_prefix"],
             "quota_monthly": row["quota_monthly"], "used_this_month": row["used_this_month"],
@@ -451,6 +519,23 @@ def _query_int(qs, name, default, minimum=1, maximum=None):
     if maximum is not None:
         value = min(value, maximum)
     return value
+
+
+def refresh_course_rating(db, course_id):
+    """按站内用户评分重算课程星级（source=站内用户评分）。"""
+    row = db.execute(
+        "SELECT count(*) AS total, avg(value) AS average FROM course_ratings WHERE course_id=?",
+        (course_id,)).fetchone()
+    now = _utcnow().isoformat()
+    if not row["total"]:
+        db.execute("""UPDATE courses SET rating_value=NULL,rating_scale=NULL,rating_count=0,
+                      rating_source='',rating_checked_at=? WHERE id=?""", (now, course_id))
+        return None
+    average = round(float(row["average"]), 2)
+    db.execute("""UPDATE courses SET rating_value=?,rating_scale=5,rating_count=?,
+                  rating_source='站内用户评分',rating_checked_at=? WHERE id=?""",
+               (average, row["total"], now, course_id))
+    return {"value": average, "scale": 5, "count": row["total"], "source": "站内用户评分"}
 
 
 def course_type_for(title):
@@ -816,7 +901,7 @@ def _call_openai_compat(base_url, api_key, model, messages):
     return data["choices"][0]["message"]["content"]
 
 
-def _call_openrouter(api_key, model, messages, base_url=None):
+def _call_openrouter(api_key, model, messages, base_url=None, enforce_provider=True):
     """调用 OpenRouter（OpenAI 兼容协议），返回 (content, reasoning_details)。
 
     与 tests/openrouter.py 一致：限定 provider、开启 reasoning，
@@ -824,7 +909,7 @@ def _call_openrouter(api_key, model, messages, base_url=None):
     """
     payload = {"model": model, "messages": messages, "max_tokens": 1024}
     providers = [p.strip() for p in (getattr(cfg, "OPENROUTER_PROVIDER", "") or "").split(",") if p.strip()]
-    if providers:
+    if providers and enforce_provider:
         payload["provider"] = {"only": providers, "allow_fallbacks": False}
     if getattr(cfg, "OPENROUTER_REASONING", False):
         payload["reasoning"] = {"enabled": True}
@@ -961,10 +1046,20 @@ def agent_chat(user_message, search_context="", conversation=None):
     reasoning_details = None
     try:
         if provider == "openrouter":
-            reply, reasoning_details = _call_openrouter(
-                getattr(cfg, "OPENROUTER_API_KEY", ""),
-                getattr(cfg, "OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free"),
-                messages)
+            fallbacks = [name.strip() for name in
+                         (getattr(cfg, "OPENROUTER_FALLBACK_MODELS", "") or "").split(",")
+                         if name.strip()]
+            models = [getattr(cfg, "OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free")] + fallbacks
+            reply, reasoning_details = "", None
+            for index, model in enumerate(models):
+                try:
+                    reply, reasoning_details = _call_openrouter(
+                        getattr(cfg, "OPENROUTER_API_KEY", ""), model, messages,
+                        enforce_provider=(index == 0))
+                    break
+                except Exception:
+                    if index == len(models) - 1:
+                        raise
         elif provider == "anthropic":
             reply = _call_anthropic(cfg.ANTHROPIC_API_KEY, cfg.ANTHROPIC_MODEL, messages)
         elif provider == "gemini":
@@ -987,6 +1082,8 @@ def agent_chat(user_message, search_context="", conversation=None):
     except Exception as e:
         print(f"LLM 调用失败（{provider}）：{e}", file=sys.stderr)
         detail = str(e)
+        if "urlopen error" in detail or "timed out" in detail.lower():
+            return provider, "课程助手暂时无法连接模型服务，请稍后再试。"
         if detail.startswith("HTTP 429"):
             return provider, "课程助手当前请求较多（模型限流），请稍后再试。"
         if detail.startswith("HTTP 5"):
@@ -1004,29 +1101,55 @@ PLANS = {
 
 
 # ── 邮件通知 ──────────────────────────────────────────────────────────────
-# 同一 IP 每小时最多提交次数，避免匿名接口被用来给任意邮箱发垃圾邮件
-APPLY_RATE_LIMIT = 5
+# 匿名接口按 IP 限流：申请提交、Agent 提问、公开搜索、登录注册
+APPLY_RATE_LIMIT = int(getattr(cfg, "RATE_LIMIT_APPLY_PER_HOUR", 5))
 APPLY_RATE_WINDOW = 3600
-_APPLY_RATE = {}
-_APPLY_RATE_LOCK = threading.Lock()
+_RATE_BUCKETS = {}
+_RATE_LOCK = threading.Lock()
+
+# 反向代理（nginx / Cloudflare Tunnel）直连本机时，真实 IP 只能从转发头读取。
+# 仅当直连对端属于受信代理时才信任转发头，避免公网请求伪造 X-Forwarded-For 绕过限流。
+TRUSTED_PROXY_IPS = {
+    ip.strip() for ip in os.environ.get("TRUSTED_PROXY_IPS", "127.0.0.1,::1").split(",") if ip.strip()
+}
+
+
+def _client_ip(handler):
+    """解析真实客户端 IP；非受信代理直连时忽略转发头。"""
+    peer = handler.client_address[0] if handler.client_address else ""
+    if peer not in TRUSTED_PROXY_IPS:
+        return peer
+    headers = handler.headers
+    for name in ("CF-Connecting-IP", "X-Real-IP"):
+        value = (headers.get(name) or "").strip()
+        if value:
+            return value
+    forwarded = (headers.get("X-Forwarded-For") or "").strip()
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return peer
+
+
+def _rate_limited(bucket, client_ip, limit, window):
+    """通用按 IP 限流（bucket 区分用途），返回 True 表示已超限。"""
+    now = time.monotonic()
+    key = f"{bucket}:{client_ip}"
+    with _RATE_LOCK:
+        stamps = [stamp for stamp in _RATE_BUCKETS.get(key, []) if now - stamp < window]
+        if len(stamps) >= limit:
+            _RATE_BUCKETS[key] = stamps
+            return True
+        stamps.append(now)
+        _RATE_BUCKETS[key] = stamps
+        if len(_RATE_BUCKETS) > 2000:
+            for name, items in list(_RATE_BUCKETS.items()):
+                if not items or now - items[-1] >= window:
+                    _RATE_BUCKETS.pop(name, None)
+        return False
 
 
 def _apply_rate_limited(client_ip):
-    """按 IP 限制申请提交频率，返回 True 表示已超限。"""
-    now = time.monotonic()
-    with _APPLY_RATE_LOCK:
-        stamps = [stamp for stamp in _APPLY_RATE.get(client_ip, [])
-                  if now - stamp < APPLY_RATE_WINDOW]
-        if len(stamps) >= APPLY_RATE_LIMIT:
-            _APPLY_RATE[client_ip] = stamps
-            return True
-        stamps.append(now)
-        _APPLY_RATE[client_ip] = stamps
-        if len(_APPLY_RATE) > 1000:
-            for ip, ip_stamps in list(_APPLY_RATE.items()):
-                if not ip_stamps or now - ip_stamps[-1] >= APPLY_RATE_WINDOW:
-                    _APPLY_RATE.pop(ip, None)
-        return False
+    return _rate_limited("apply", client_ip, APPLY_RATE_LIMIT, APPLY_RATE_WINDOW)
 
 
 def _smtp_sender():
@@ -1470,6 +1593,26 @@ def handle_a2a_task(task_data, base_url):
 
 
 # ── HTTP Handler ──────────────────────────────────────────────────────────
+# 静态服务白名单：只暴露站点页面与品牌资源。
+# 使用 SimpleHTTPRequestHandler 直接以仓库根目录为根时，.env / config.py / 数据库 /
+# 源码 / .git 都会变成可下载文件，因此必须显式允许，而不是显式禁止。
+STATIC_FILES = {
+    "/", "/index.html", "/about.html", "/account.html",
+    "/terms.html", "/privacy.html", "/app.js", "/account.js", "/styles.css",
+    "/robots.txt", "/sitemap.xml",
+}
+STATIC_DIRS = ("/logos/",)
+STATIC_SUFFIXES = (".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico",
+                   ".woff", ".woff2")
+
+
+def static_path_allowed(path):
+    """判断请求路径是否属于可公开的静态资源。"""
+    if path in STATIC_FILES:
+        return True
+    return path.startswith(STATIC_DIRS) and path.lower().endswith(STATIC_SUFFIXES)
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         self._cache_control = None
@@ -1498,6 +1641,33 @@ class Handler(SimpleHTTPRequestHandler):
     def read_body(self):
         length = int(self.headers.get("Content-Length", 0))
         return self.rfile.read(length) if length else b""
+
+    # ── A2A 公共鉴权 ──────────────────────────────────────────────────────
+    def a2a_authorize(self):
+        """校验 x-api-key 并计入 QPS/额度/用量；失败时已写响应，返回 None。"""
+        api_key = (self.headers.get("x-api-key") or "").strip()
+        if not api_key:
+            self.json_response({"error": "unauthorized", "message": "缺少 x-api-key"}, 401)
+            return None
+        with connect() as db:
+            key = _api_key_data(db, api_key)
+            if not key:
+                self.json_response({"error": "unauthorized", "message": "x-api-key 无效或已撤销"}, 401)
+                return None
+            if not _qps_allow(key["id"], "a2a", key["qps"]):
+                self.json_response({"error": "请求过于频繁（超出 QPS 限制）"}, 429)
+                return None
+            if _account_used(db, key["user_id"]) >= _account_quota():
+                self.json_response({"error": "本月额度已用完"}, 429)
+                return None
+            db.execute("UPDATE user_api_keys SET used_this_month=used_this_month+1 WHERE id=?",
+                       (key["id"],))
+            _record_usage(db, key, "api", urlparse(self.path).path)
+            return key
+
+    def a2a_jsonrpc_error(self, request_id, code, message, status=200):
+        self.json_response({"jsonrpc": "2.0", "id": request_id,
+                            "error": {"code": code, "message": message}}, status)
 
     # ── MCP Streamable HTTP ───────────────────────────────────────────────
     def mcp_error(self, request_id, code, message, status):
@@ -1667,7 +1837,9 @@ class Handler(SimpleHTTPRequestHandler):
                 all_keys = db.execute("SELECT * FROM user_api_keys WHERE user_id=? ORDER BY created_at DESC", (user["id"],)).fetchall()
                 keys = [row for row in all_keys if not row["revoked_at"]]
                 usage = _account_usage(db, user["id"])
-                self.json_response({"user": dict(user), "usage": usage,
+                user_data = dict(user)
+                user_data["is_admin"] = _is_admin(user)
+                self.json_response({"user": user_data, "usage": usage,
                     "keys": [_public_key(row) for row in keys],
                     "mcp": {
                         "endpoint": mcp_public_url(self),
@@ -1720,6 +1892,48 @@ class Handler(SimpleHTTPRequestHandler):
             })
             return
 
+        # ── 管理端：申请审核 ──────────────────────────────────────────────
+        if path == "/api/admin/applications":
+            with connect() as db:
+                user = _session_user(db, _session_token(self))
+                if not user:
+                    self.json_response({"error": "请先登录"}, 401)
+                    return
+                if not _is_admin(user):
+                    self.json_response({"error": "需要管理员权限"}, 403)
+                    return
+                status = qs.get("status", [""])[0].strip()
+                sql = "SELECT * FROM access_applications"
+                values = []
+                if status:
+                    sql += " WHERE status=?"
+                    values.append(status)
+                sql += " ORDER BY id DESC LIMIT 200"
+                rows = [dict(row) for row in db.execute(sql, values)]
+                counts = {row["status"]: row["total"] for row in db.execute(
+                    "SELECT status,count(*) AS total FROM access_applications GROUP BY status")}
+            self.json_response({"applications": rows, "counts": counts})
+            return
+
+        if path == "/api/admin/summary":
+            with connect() as db:
+                user = _session_user(db, _session_token(self))
+                if not user:
+                    self.json_response({"error": "请先登录"}, 401)
+                    return
+                if not _is_admin(user):
+                    self.json_response({"error": "需要管理员权限"}, 403)
+                    return
+                self.json_response({
+                    "users": db.execute("SELECT count(*) FROM users").fetchone()[0],
+                    "keys": db.execute("SELECT count(*) FROM user_api_keys WHERE revoked_at=''").fetchone()[0],
+                    "pending_applications": db.execute(
+                        "SELECT count(*) FROM access_applications WHERE status='pending'").fetchone()[0],
+                    "courses": db.execute("SELECT count(*) FROM courses").fetchone()[0],
+                    "subtitle_segments": db.execute("SELECT count(*) FROM subtitles").fetchone()[0],
+                })
+            return
+
         # ── 健康检查 ──────────────────────────────────────────────────────
         if path == "/api/health":
             with connect() as db:
@@ -1751,6 +1965,12 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
         # ── 课程搜索 ──────────────────────────────────────────────────────
+        if path in {"/api/search", "/api/search_subtitles"}:
+            if _rate_limited("search", _client_ip(self),
+                             int(getattr(cfg, "RATE_LIMIT_SEARCH_PER_MIN", 120)), 60):
+                self.json_response({"error": "搜索太频繁，请稍后再试"}, 429)
+                return
+
         if path == "/api/search":
             q        = qs.get("q",        [""])[0].strip()
             category = qs.get("category", [""])[0].strip()
@@ -1762,6 +1982,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             with connect() as db:
                 rows = search(db, q, category, platform, limit)
+                user = _session_user(db, _session_token(self))
+                if user and rows:
+                    marks = ",".join("?" for _ in rows)
+                    mine = {r["course_id"]: r["value"] for r in db.execute(
+                        f"SELECT course_id,value FROM course_ratings WHERE user_id=? AND course_id IN ({marks})",
+                        (user["id"], *[row["id"] for row in rows]))}
+                    for row in rows:
+                        row["my_rating"] = mine.get(row["id"])
             self.json_response({"results": rows, "count": len(rows), "query": q})
             return
 
@@ -1785,9 +2013,9 @@ class Handler(SimpleHTTPRequestHandler):
 
         # ── MCP manifest ──────────────────────────────────────────────────
         # ── A2A agent card ────────────────────────────────────────────────
-        if path == "/.well-known/agent.json":
+        if path in {"/.well-known/agent.json", "/.well-known/agent-card.json"}:
             card = dict(A2A_AGENT_CARD)
-            card["url"] = public_base_url(self)
+            card["url"] = public_base_url(self) + "/a2a"
             self.json_response(card)
             return
 
@@ -1795,12 +2023,27 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/index.html"
         elif path == "/about":
             self.path = "/about.html"
+        elif path == "/terms":
+            self.path = "/terms.html"
+        elif path == "/privacy":
+            self.path = "/privacy.html"
         elif path in {"/account", "/account/"}:
             self.path = "/account.html"
         # 静态资源（页面/样式/脚本/图标）每次协商缓存，避免改完看不到
         if urlparse(self.path).path.endswith((".html", ".css", ".js", ".svg")):
             self._cache_control = "no-cache"
+        if not static_path_allowed(urlparse(self.path).path):
+            self.json_response({"error": "not found"}, 404)
+            return
         super().do_GET()
+
+    def do_HEAD(self):
+        if not static_path_allowed(urlparse(self.path).path):
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        super().do_HEAD()
 
     def do_POST(self):
         p = urlparse(self.path)
@@ -1844,6 +2087,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
 
         if path in {"/api/auth/register", "/api/auth/login"}:
+            if _rate_limited("auth", _client_ip(self),
+                             int(getattr(cfg, "RATE_LIMIT_AUTH_PER_10MIN", 30)), 600):
+                self.json_response({"error": "操作太频繁，请稍后再试"}, 429)
+                return
             email_value = data.get("email") or ""
             email = email_value.strip().lower() if isinstance(email_value, str) else ""
             password = data.get("password") or ""
@@ -1953,6 +2200,10 @@ class Handler(SimpleHTTPRequestHandler):
 
         # ── Agent 问答 ────────────────────────────────────────────────────
         if path == "/api/agent":
+            if _rate_limited("agent", _client_ip(self),
+                             int(getattr(cfg, "RATE_LIMIT_AGENT_PER_HOUR", 20)), 3600):
+                self.json_response({"error": "提问太频繁，请稍后再试"}, 429)
+                return
             message = (data.get("message") or "").strip()
             if not message:
                 self.json_response({"error": "message 不能为空"}, 400)
@@ -1986,9 +2237,80 @@ class Handler(SimpleHTTPRequestHandler):
             })
             return
 
+        # ── 管理端：审批申请 ──────────────────────────────────────────────
+        if path.startswith("/api/admin/applications/"):
+            try:
+                app_id = int(path.rstrip("/").split("/")[-1])
+            except ValueError:
+                self.json_response({"error": "无效的申请编号"}, 400)
+                return
+            new_status = (data.get("status") or "").strip()
+            note = (data.get("note") or "").strip()[:500]
+            if new_status not in {"approved", "rejected"}:
+                self.json_response({"error": "status 只能是 approved 或 rejected"}, 400)
+                return
+            with connect() as db:
+                user = _session_user(db, _session_token(self))
+                if not user:
+                    self.json_response({"error": "请先登录"}, 401)
+                    return
+                if not _is_admin(user):
+                    self.json_response({"error": "需要管理员权限"}, 403)
+                    return
+                row = db.execute("SELECT * FROM access_applications WHERE id=?", (app_id,)).fetchone()
+                if not row:
+                    self.json_response({"error": "申请不存在"}, 404)
+                    return
+                db.execute("UPDATE access_applications SET status=? WHERE id=?", (new_status, app_id))
+            email_result = {"configured": email_configured(), "sent": False}
+            if email_configured():
+                plan_label = PLANS.get(row["plan"], {}).get("label", row["plan"])
+                subject = "【果真Server】接入申请已通过" if new_status == "approved" else "【果真Server】接入申请结果"
+                body = (
+                    f"你好 {row['name']}：\n\n"
+                    f"你的接入申请 #{app_id}（{plan_label}）已{'通过审核' if new_status == 'approved' else '被驳回'}。\n"
+                    + (f"备注：{note}\n" if note else "")
+                    + ("\n请注册账号后在「账户管理」创建 API Key 并开通 MCP 能力。\n"
+                       if new_status == "approved" else "\n如有疑问可直接回复本邮件。\n")
+                    + "\n（本邮件由系统自动发送，请勿直接回复。）\n"
+                )
+                ok, _ = send_mail(row["contact"], subject, body)
+                email_result["sent"] = ok
+            self.json_response({"ok": True, "id": app_id, "status": new_status,
+                                "email": email_result,
+                                "note": note})
+            return
+
+        # ── 站内评分 ──────────────────────────────────────────────────────
+        if path.startswith("/api/courses/") and path.endswith("/rating"):
+            course_id = path.split("/")[-2]
+            value = data.get("value")
+            if isinstance(value, bool) or not isinstance(value, int) or not (1 <= value <= 5):
+                self.json_response({"error": "value 必须是 1-5 的整数"}, 400)
+                return
+            with connect() as db:
+                user = _session_user(db, _session_token(self))
+                if not user:
+                    self.json_response({"error": "请先登录后再评分"}, 401)
+                    return
+                course = db.execute(
+                    "SELECT id FROM courses WHERE id=? AND access_type='free'", (course_id,)).fetchone()
+                if not course:
+                    self.json_response({"error": "课程不存在"}, 404)
+                    return
+                now = _utcnow().isoformat()
+                db.execute("""INSERT INTO course_ratings(user_id,course_id,value,created_at,updated_at)
+                              VALUES(?,?,?,?,?)
+                              ON CONFLICT(user_id,course_id)
+                              DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at""",
+                           (user["id"], course_id, value, now, now))
+                summary = refresh_course_rating(db, course_id)
+            self.json_response({"ok": True, "my_rating": value, "rating": summary})
+            return
+
         # ── 申请接入 ──────────────────────────────────────────────────────
         if path == "/api/apply":
-            if _apply_rate_limited(self.client_address[0]):
+            if _apply_rate_limited(_client_ip(self)):
                 self.json_response({"error": "提交太频繁，请稍后再试"}, 429)
                 return
             with connect() as db:
@@ -2016,26 +2338,48 @@ class Handler(SimpleHTTPRequestHandler):
 
         # ── A2A Task 端点 ─────────────────────────────────────────────────
         if path == "/a2a/tasks/send":
-            api_key = (self.headers.get("x-api-key") or "").strip()
-            if not api_key:
-                self.json_response({"error": "unauthorized", "message": "缺少 x-api-key"}, 401)
+            if not self.a2a_authorize():
                 return
-            with connect() as db:
-                key = _api_key_data(db, api_key)
-                if not key:
-                    self.json_response({"error": "unauthorized", "message": "x-api-key 无效或已撤销"}, 401)
-                    return
-                if not _qps_allow(key["id"], path, key["qps"]):
-                    self.json_response({"error": "请求过于频繁（超出 QPS 限制）"}, 429)
-                    return
-                if _account_used(db, key["user_id"]) >= _account_quota():
-                    self.json_response({"error": "本月额度已用完"}, 429)
-                    return
-                db.execute("UPDATE user_api_keys SET used_this_month=used_this_month+1 WHERE id=?",
-                           (key["id"],))
-                _record_usage(db, key, "api", path)
             result = handle_a2a_task(data, public_base_url(self))
             self.json_response(result)
+            return
+
+        # ── A2A JSON-RPC（官方 SDK 使用）──────────────────────────────────
+        if path == "/a2a":
+            request_id = data.get("id")
+            method = data.get("method") or ""
+            params = data.get("params") or {}
+            if not self.a2a_authorize():
+                return
+            if method != "message/send":
+                self.a2a_jsonrpc_error(request_id, -32601, f"method not found: {method}", 404)
+                return
+            message = params.get("message") or {}
+            parts = message.get("parts") or []
+            text = " ".join(part.get("text", "") for part in parts
+                            if isinstance(part, dict) and part.get("text")).strip()
+            if not text:
+                self.a2a_jsonrpc_error(request_id, -32602, "message.parts 里没有文本", 400)
+                return
+            task = handle_a2a_task({
+                "id": message.get("messageId") or secrets.token_hex(8),
+                "sessionId": message.get("contextId") or "",
+                "message": {"parts": [{"type": "text", "text": text}]},
+            }, public_base_url(self))
+            text_parts = [{"kind": "text", "text": part.get("text", "")}
+                          for artifact in task.get("artifacts", [])
+                          for part in artifact.get("parts", []) if part.get("type") == "text"]
+            data_parts = [{"kind": "data", "data": part.get("data", {})}
+                          for artifact in task.get("artifacts", [])
+                          for part in artifact.get("parts", []) if part.get("type") == "data"]
+            result = {
+                "kind": "task",
+                "id": task["id"],
+                "contextId": task.get("sessionId") or "",
+                "status": {"state": task["status"]["state"]},
+                "artifacts": [{"artifactId": "answer", "parts": text_parts + data_parts}],
+            }
+            self.json_response({"jsonrpc": "2.0", "id": request_id, "result": result})
             return
 
         self.json_response({"error": "not found"}, 404)
@@ -2055,4 +2399,6 @@ if __name__ == "__main__":
     print(f"LLM：{provider or '未配置（Agent 问答不可用）'}")
     print(f"MCP：http://{host}:{port}/ai-mcp/streamable/mcp")
     print(f"A2A：http://{host}:{port}/.well-known/agent.json（任务需要 x-api-key）")
+    # 先把建表/迁移做完：数据库正被 ingest 写入时会等待，而不是让首个请求直接断开
+    connect(prepare_timeout=120).close()
     ThreadingHTTPServer((host, port), Handler).serve_forever()

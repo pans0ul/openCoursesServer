@@ -49,17 +49,40 @@ class CourseCatalogTests(unittest.TestCase):
         self.assertIn("transcript_type", [column[1] for column in transcript_type])
 
     def test_removed_163_platform_courses_and_source_are_purged(self):
-        with server.connect() as db:
-            db.execute("""INSERT INTO courses(id,platform,title,url,access_type,updated_at)
-                VALUES('removed-course','网易云课堂','旧课程','https://study.163.com/course/1','free','2026-01-01')""")
-            db.execute("""INSERT INTO courses(id,platform,title,url,access_type,updated_at)
-                VALUES('kept-course','网易公开课','保留课程','https://open.163.com/course/1','free','2026-01-01')""")
-            db.execute("""INSERT INTO subtitles(course_id,video_id,text,start_ms,end_ms)
-                VALUES('removed-course','video-1','旧字幕',0,1000)""")
-            db.execute("""INSERT INTO subtitle_search(text,course_id,video_id,start_ms,end_ms)
-                VALUES('旧字幕','removed-course','video-1',0,1000)""")
-            db.execute("""INSERT INTO sources(id,label,status,detail)
-                VALUES('study163','网易云课堂','live','legacy source')""")
+        # 旧平台清理属于首次初始化时的一次性迁移：先在未初始化的库里写入遗留数据
+        legacy = sqlite3.connect(server.DB_PATH)
+        legacy.executescript("""
+            CREATE TABLE courses (
+                id TEXT PRIMARY KEY, platform TEXT NOT NULL, title TEXT NOT NULL,
+                url TEXT NOT NULL, access_type TEXT DEFAULT 'unknown', updated_at TEXT NOT NULL
+            );
+            CREATE TABLE sources (
+                id TEXT PRIMARY KEY, label TEXT NOT NULL, status TEXT NOT NULL,
+                last_sync TEXT DEFAULT '', detail TEXT DEFAULT ''
+            );
+            CREATE TABLE subtitles (
+                id INTEGER PRIMARY KEY, course_id TEXT NOT NULL, video_id TEXT DEFAULT '',
+                text TEXT NOT NULL, start_ms INTEGER NOT NULL, end_ms INTEGER DEFAULT 0,
+                source_url TEXT DEFAULT '', transcript_type TEXT DEFAULT 'platform',
+                transcript_model TEXT DEFAULT ''
+            );
+            CREATE VIRTUAL TABLE subtitle_search USING fts5(
+                text,course_id UNINDEXED,video_id UNINDEXED,start_ms UNINDEXED,end_ms UNINDEXED,
+                tokenize='trigram'
+            );
+        """)
+        legacy.execute("""INSERT INTO courses(id,platform,title,url,access_type,updated_at)
+            VALUES('removed-course','网易云课堂','旧课程','https://study.163.com/course/1','free','2026-01-01')""")
+        legacy.execute("""INSERT INTO courses(id,platform,title,url,access_type,updated_at)
+            VALUES('kept-course','网易公开课','保留课程','https://open.163.com/course/1','free','2026-01-01')""")
+        legacy.execute("""INSERT INTO sources(id,label,status,detail)
+            VALUES('study163','网易云课堂','live','legacy source')""")
+        legacy.execute("""INSERT INTO subtitles(course_id,video_id,text,start_ms,end_ms)
+            VALUES('removed-course','video-1','旧字幕',0,1000)""")
+        legacy.execute("""INSERT INTO subtitle_search(text,course_id,video_id,start_ms,end_ms)
+            VALUES('旧字幕','removed-course','video-1',0,1000)""")
+        legacy.commit()
+        legacy.close()
 
         with server.connect() as db:
             self.assertEqual(db.execute("SELECT count(*) FROM courses WHERE platform='网易云课堂'").fetchone()[0], 0)

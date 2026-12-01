@@ -319,6 +319,32 @@ class AgentConversationTests(unittest.TestCase):
         self.assertEqual(provider, "openrouter")
         self.assertIn("LLM 调用失败", reply)
 
+    def test_openrouter_falls_back_to_secondary_model(self):
+        calls = []
+
+        def fake(api_key, model, messages, **kwargs):
+            calls.append(model)
+            if len(calls) == 1:
+                raise RuntimeError("HTTP 429: rate limited")
+            return "备用模型回答", None
+
+        with mock.patch.object(server, "_pick_provider", return_value="openrouter"), \
+                mock.patch.object(server.cfg, "OPENROUTER_MODEL", "primary-model"), \
+                mock.patch.object(server.cfg, "OPENROUTER_FALLBACK_MODELS", "fallback-a,fallback-b"), \
+                mock.patch.object(server, "_call_openrouter", side_effect=fake):
+            provider, reply = server.agent_chat("推荐线性代数课程")
+        self.assertEqual(calls, ["primary-model", "fallback-a"])
+        self.assertEqual(reply, "备用模型回答")
+
+    def test_all_openrouter_models_failing_returns_friendly_error(self):
+        with mock.patch.object(server, "_pick_provider", return_value="openrouter"), \
+                mock.patch.object(server.cfg, "OPENROUTER_FALLBACK_MODELS", "fallback-a"), \
+                mock.patch.object(server, "_call_openrouter",
+                                  side_effect=RuntimeError('HTTP 429: {"error":"rate"}')), \
+                redirect_stderr(StringIO()):
+            provider, reply = server.agent_chat("推荐线性代数课程")
+        self.assertIn("限流", reply)
+
     def test_rate_limit_error_is_reported_in_plain_language(self):
         with mock.patch.object(server, "_pick_provider", return_value="openrouter"), \
                 mock.patch.object(server, "_call_openrouter",

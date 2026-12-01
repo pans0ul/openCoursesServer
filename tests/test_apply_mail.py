@@ -161,13 +161,13 @@ class ApplicationNotificationTests(unittest.TestCase):
 
 class ApplyRateLimitTests(unittest.TestCase):
     def setUp(self):
-        with server._APPLY_RATE_LOCK:
-            server._APPLY_RATE.clear()
+        with server._RATE_LOCK:
+            server._RATE_BUCKETS.clear()
         self.addCleanup(self._clear)
 
     def _clear(self):
-        with server._APPLY_RATE_LOCK:
-            server._APPLY_RATE.clear()
+        with server._RATE_LOCK:
+            server._RATE_BUCKETS.clear()
 
     def test_sixth_submission_from_same_ip_is_limited(self):
         results = [server._apply_rate_limited("1.2.3.4") for _ in range(server.APPLY_RATE_LIMIT)]

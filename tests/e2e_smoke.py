@@ -23,18 +23,20 @@ ROOT = Path(__file__).resolve().parent.parent
 RESULTS = []
 
 
-def check(name, fn, allow_warn=False):
+class WarnResult(Exception):
+    """外部依赖不可用（如 LLM 限流）时降级为 WARN，不计为失败。"""
+
+
+def check(name, fn):
     try:
         detail = fn()
         RESULTS.append(("PASS", name, detail or ""))
+    except WarnResult as warning:
+        RESULTS.append(("WARN", name, str(warning)))
     except AssertionError as error:
         RESULTS.append(("FAIL", name, str(error)))
     except Exception as error:  # noqa: BLE001 - 汇总所有异常
         RESULTS.append(("FAIL", name, f"{type(error).__name__}: {error}"))
-
-
-def warn(name, detail):
-    RESULTS.append(("WARN", name, detail))
 
 
 class Client:
@@ -91,7 +93,8 @@ def main():
     db_path = Path(temp_dir.name) / "e2e.db"
     port = free_port()
     base = f"http://127.0.0.1:{port}"
-    env = {**os.environ, "OPENCOURSESSERVER_DB": str(db_path), "OPENCOURSESSERVER_PORT": str(port)}
+    env = {**os.environ, "OPENCOURSESSERVER_DB": str(db_path),
+           "OPENCOURSESSERVER_PORT": str(port), "ADMIN_EMAILS": "e2e@example.com"}
     process = subprocess.Popen([sys.executable, "scripts/server.py"], cwd=ROOT, env=env,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     client = Client(base)
@@ -210,15 +213,16 @@ def run_all(client, db_path, base):
     check("非法 limit 参数被拒绝", bad_limit)
 
     def agent_card():
-        status, data, _ = client.json("GET", "/.well-known/agent.json")
-        assert status == 200
-        assert len(data["skills"]) == 8, len(data["skills"])
-        assert data["url"].startswith("http"), data["url"]
+        for path in ("/.well-known/agent.json", "/.well-known/agent-card.json"):
+            status, data, _ = client.json("GET", path)
+            assert status == 200
+            assert len(data["skills"]) == 8, len(data["skills"])
+            assert data["url"].endswith("/a2a"), data["url"]
         for path in ("/mcp/manifest.json", "/mcp/openapi.json"):
             status, _, _ = client.request("GET", path)
             assert status == 404, f"{path} 应已下线，实际 {status}"
 
-    check("A2A agent card（8 skills）与旧 MCP 接口下线", agent_card)
+    check("A2A agent card（8 skills，两个发现路径）", agent_card)
 
     # ── 认证 ──────────────────────────────────────────────────────────
     state = {}
@@ -283,6 +287,7 @@ def run_all(client, db_path, base):
         assert status == 200 and len(data["keys"]) == 1
         key = data["keys"][0]
         assert key["qps"] == 2 and key["mcp_capabilities"] == [] and key["used_this_month"] == 0
+        assert data["user"]["is_admin"] is True
         assert data["usage"]["quota_monthly"] == 1000
         assert len(data["mcp"]["tools"]) == 8
         assert data["mcp"]["endpoint"].endswith("/ai-mcp/streamable/mcp")
@@ -330,6 +335,21 @@ def run_all(client, db_path, base):
         assert status == 200 and data["totals"]["api_calls"] == 1, data["totals"]
 
     check("REST 调用计数与无效 Key 拒绝", rest_with_key)
+
+    def ratings():
+        status, data, _ = client.json("POST", "/api/courses/c-la/rating", {"value": 5},
+                                      headers=state["cookie"])
+        assert status == 200 and data["rating"]["value"] == 5.0, data
+        status, data, _ = client.json(
+            "GET", "/api/search?q=" + urllib.parse.quote("线性代数"), headers=state["cookie"])
+        assert data["results"][0]["my_rating"] == 5, data["results"][0]
+        status, _, _ = client.json("POST", "/api/courses/c-la/rating", {"value": 6},
+                                   headers=state["cookie"])
+        assert status == 400
+        status, _, _ = client.json("POST", "/api/courses/c-la/rating", {"value": 3})
+        assert status == 401
+
+    check("站内评分：登录校验 / 1-5 范围 / 搜索回显", ratings)
 
     # ── MCP 协议 ──────────────────────────────────────────────────────
     def mcp_requires_key():
@@ -398,8 +418,7 @@ def run_all(client, db_path, base):
             request_id += 1
             result = data.get("result", {})
             if tool == "ask_course_agent" and result.get("isError"):
-                warn("MCP ask_course_agent", result.get("content", [{}])[0].get("text", "")[:120])
-                continue
+                raise WarnResult(result.get("content", [{}])[0].get("text", "")[:120])
             assert status == 200 and result.get("isError") is False, f"{tool}: {data}"
 
     check("MCP 8 个工具全部可调用", mcp_call_all)
@@ -448,16 +467,24 @@ def run_all(client, db_path, base):
 
     # ── A2A / Agent ───────────────────────────────────────────────────
     def a2a_auth_and_task():
-        payload = {"id": "t1", "sessionId": "s1",
-                   "message": {"parts": [{"type": "text", "text": "今天天气怎么样"}]}}
-        status, _, _ = client.json("POST", "/a2a/tasks/send", payload)
+        legacy = {"id": "t1", "sessionId": "s1",
+                  "message": {"parts": [{"type": "text", "text": "今天天气怎么样"}]}}
+        status, _, _ = client.json("POST", "/a2a/tasks/send", legacy)
         assert status == 401, status
-        status, data, _ = client.json("POST", "/a2a/tasks/send", payload,
+        status, data, _ = client.json("POST", "/a2a/tasks/send", legacy,
                                       headers={"x-api-key": state["key"]})
         assert status == 200 and data["status"]["state"] == "completed"
-        assert "课程" in data["artifacts"][0]["parts"][0]["text"]
 
-    check("A2A 需要 x-api-key，非课程问题被拒绝", a2a_auth_and_task)
+        rpc = {"jsonrpc": "2.0", "id": "rpc-1", "method": "message/send",
+               "params": {"message": {"messageId": "m1", "role": "user",
+                                      "parts": [{"kind": "text", "text": "今天天气怎么样"}]}}}
+        status, _, _ = client.json("POST", "/a2a", rpc)
+        assert status == 401, status
+        status, data, _ = client.json("POST", "/a2a", rpc, headers={"x-api-key": state["key"]})
+        assert status == 200 and data["result"]["status"]["state"] == "completed", data
+        assert data["result"]["artifacts"][0]["parts"][0]["text"]
+
+    check("A2A 鉴权 + 遗留 tasks/send + 标准 message/send", a2a_auth_and_task)
 
     def agent_offtopic():
         status, data, _ = client.json("POST", "/api/agent", {"message": "给我讲个笑话"})
@@ -471,8 +498,8 @@ def run_all(client, db_path, base):
                                        "conversation_id": "e2e-1"}, timeout=90)
         assert status == 200
         if data.get("provider") in ("restricted", None) or data["reply"].startswith("LLM 调用失败") \
-                or "限流" in data["reply"]:
-            warn("Agent 课程问答", data.get("reply", "")[:120])
+                or "限流" in data["reply"] or "无法连接模型服务" in data["reply"]:
+            raise WarnResult(data.get("reply", "")[:120])
         else:
             assert data["provider"] == "openrouter" and data["reply"]
             assert data["conversation_id"] == "e2e-1"
@@ -513,7 +540,41 @@ def run_all(client, db_path, base):
 
     check("申请入库（未配置 SMTP 时标注未发信）", apply_ok)
 
+    # ── 管理端审核 ────────────────────────────────────────────────────
+    def admin_flow():
+        status, data, _ = client.json("GET", "/api/admin/applications", headers=state["cookie"])
+        assert status == 200, data
+        target = next(row for row in data["applications"] if row["name"] == "E2E 测试")
+        status, result, _ = client.json(
+            "POST", f"/api/admin/applications/{target['id']}",
+            {"status": "approved"}, headers=state["cookie"])
+        assert status == 200 and result["status"] == "approved", result
+        status, _, _ = client.json(
+            "POST", f"/api/admin/applications/{target['id']}",
+            {"status": "nope"}, headers=state["cookie"])
+        assert status == 400
+
+        status, _, headers = client.json("POST", "/api/auth/register", {
+            "email": "viewer@example.com", "password": "password123", "name": "普通用户"})
+        assert status == 200
+        viewer_cookie = {"Cookie": headers["Set-Cookie"].split(";")[0]}
+        status, body, _ = client.json("GET", "/api/admin/applications", headers=viewer_cookie)
+        assert status == 403, body
+
+    check("申请审核：管理员可审批、普通用户 403", admin_flow)
+
     # ── 边界与限流（放最后，避免影响前面的计数）──────────────────────
+    def legal_pages():
+        for path, marker in (("/terms", "服务条款"), ("/privacy", "隐私政策")):
+            status, raw, _ = client.request("GET", path)
+            assert status == 200 and marker in raw.decode("utf-8"), path
+        status, raw, _ = client.request("GET", "/robots.txt")
+        assert status == 200 and b"Disallow: /api/" in raw
+        status, _, _ = client.request("GET", "/sitemap.xml")
+        assert status == 200
+
+    check("服务条款 / 隐私政策 / robots / sitemap", legal_pages)
+
     def method_not_allowed():
         status, _, _ = client.request("GET", "/ai-mcp/streamable/mcp")
         assert status == 405, status

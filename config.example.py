@@ -19,6 +19,8 @@ YOUTUBE_API_KEY   = os.environ.get("YOUTUBE_API_KEY", "")
 OPENROUTER_API_KEY   = os.environ.get("OPENROUTER_API_KEY", "")   # sk-or-v1-...
 OPENROUTER_BASE_URL  = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
 OPENROUTER_MODEL     = os.environ.get("OPENROUTER_MODEL", "baidu/ernie-5.5-flash-preview:free")
+# 主模型 429/5xx 时依次重试的备用模型（逗号分隔）
+OPENROUTER_FALLBACK_MODELS = os.environ.get("OPENROUTER_FALLBACK_MODELS", "")
 OPENROUTER_PROVIDER  = os.environ.get("OPENROUTER_PROVIDER", "baidu")
 OPENROUTER_REASONING = os.environ.get("OPENROUTER_REASONING", "1") not in ("0", "false", "False")
 
@@ -58,6 +60,15 @@ API_KEY_QPS = int(os.environ.get("API_KEY_QPS", "2"))
 MCP_PUBLIC_URL = os.environ.get("MCP_PUBLIC_URL", "")
 # 站点对外根地址（A2A Agent Card 使用；留空按请求 Host 推断）
 SITE_PUBLIC_URL = os.environ.get("SITE_PUBLIC_URL", "")
+
+# ── 管理员与匿名限流 ─────────────────────────────────────────────────────
+# 管理员邮箱（逗号分隔），可在账户页看到「申请审核」入口
+ADMIN_EMAILS = os.environ.get("ADMIN_EMAILS", "")
+# 匿名接口限流（按 IP）
+RATE_LIMIT_APPLY_PER_HOUR   = int(os.environ.get("RATE_LIMIT_APPLY_PER_HOUR", "5"))
+RATE_LIMIT_AGENT_PER_HOUR   = int(os.environ.get("RATE_LIMIT_AGENT_PER_HOUR", "20"))
+RATE_LIMIT_SEARCH_PER_MIN   = int(os.environ.get("RATE_LIMIT_SEARCH_PER_MIN", "120"))
+RATE_LIMIT_AUTH_PER_10MIN   = int(os.environ.get("RATE_LIMIT_AUTH_PER_10MIN", "30"))
 
 ICOURSE_APP_ID     = os.environ.get("ICOURSE_APP_ID", "")
 ICOURSE_APP_SECRET = os.environ.get("ICOURSE_APP_SECRET", "")
