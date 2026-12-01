@@ -1,15 +1,21 @@
 /**
- * 果真Server · Cloudflare Worker 只读 API
+ * 果真Server · Cloudflare Worker API
  *
- * 职责：把公开课程索引的只读查询放到 Workers 边缘，数据存 Turso（libSQL）。
- * 登录、API Key、评分、Agent、申请等写操作仍在 scripts/server.py，后续再迁移。
+ * 职责：公开课程索引的只读查询 + Agent 问答，数据存 Turso（libSQL）。
+ * 登录、API Key、站内评分、接入申请仍由 scripts/server.py 提供。
  *
  * 环境变量（wrangler secret put）：
- *   TURSO_URL   https://<db>-<org>.turso.io
- *   TURSO_TOKEN  Turso 数据库 token
+ *   TURSO_URL / TURSO_TOKEN
+ *   OPENROUTER_API_KEY
+ * 普通变量（wrangler.jsonc vars）：
+ *   OPENROUTER_MODEL / OPENROUTER_PROVIDER / OPENROUTER_REASONING
  */
 
-const SERVER_VERSION = "1.5.1";
+import { handleAgent } from "./agent.js";
+import { corsHeaders, ftsQuery, json, parseLimit, timestamp } from "./shared.js";
+import { turso } from "./turso.js";
+
+const SERVER_VERSION = "1.6.0";
 const PROJECT = "GuozhenServer";
 const SEARCH_RATE_LIMIT = 120;
 
@@ -29,10 +35,25 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
+    if (path === "/api/agent") {
+      if (request.method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: corsHeaders() });
+      }
+      if (request.method !== "POST") {
+        return json({ error: "该接口只支持 POST" }, 405);
+      }
+      return handleAgent(request, env);
+    }
+
     if (path.startsWith("/api/")) {
-      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders() });
+      if (request.method === "OPTIONS") {
+        return new Response(null, { status: 204, headers: corsHeaders() });
+      }
       if (request.method !== "GET" && request.method !== "HEAD") {
-        return json({ error: "该接口只支持 GET" }, 405);
+        return json({
+          error: "该接口暂未迁移到边缘运行时",
+          hint: "登录、评分、接入申请等写操作仍由源站 scripts/server.py 提供",
+        }, 501);
       }
       return handleApi(request, env, url, path);
     }
@@ -56,7 +77,7 @@ async function handleApi(request, env, url, path) {
 
   return json({
     error: "该接口暂未迁移到边缘运行时",
-    hint: "账户、评分、Agent 等接口仍由 scripts/server.py 提供",
+    hint: "登录、评分、接入申请等写操作仍由源站 scripts/server.py 提供",
   }, 404);
 }
 
@@ -71,8 +92,7 @@ async function health(env) {
     project: PROJECT,
     version: SERVER_VERSION,
     runtime: "cloudflare-workers",
-    // 边缘版只迁移了只读检索；MCP/A2A/账户仍在源站，避免客户端误连
-    capabilities: ["search", "search_subtitles"],
+    capabilities: ["search", "search_subtitles", "agent"],
     courses: courseRow?.courses ?? 0,
     subtitle_segments: subtitleRow?.subtitles ?? 0,
     sources,
@@ -143,6 +163,7 @@ async function searchCourses(env, url, request) {
 
   const [counts, hitRows] = await Promise.all([countsPromise, hitsPromise]);
   const countById = new Map(counts.map((row) => [row.course_id, row]));
+
   const hitsById = new Map();
   for (const hit of hitRows) {
     const list = hitsById.get(hit.course_id) || [];
@@ -195,83 +216,6 @@ async function searchSubtitles(env, url, request) {
   return json({ results, count: results.length, query: q });
 }
 
-/** Turso HTTP /v2/pipeline：一次请求执行多条语句，避免逐条往返。 */
-async function turso(env, statements) {
-  if (!env.TURSO_URL || !env.TURSO_TOKEN) {
-    throw new Error("TURSO_URL / TURSO_TOKEN 未配置");
-  }
-  const endpoint = `${env.TURSO_URL.replace(/\/+$/, "")}/v2/pipeline`;
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${env.TURSO_TOKEN}`,
-    },
-    body: JSON.stringify({
-      requests: [
-        ...statements.map(({ sql, args = [] }) => ({
-          type: "execute",
-          stmt: { sql, args: args.map(toArg) },
-        })),
-        { type: "close" },
-      ],
-    }),
-  });
-  if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`Turso ${response.status}: ${detail.slice(0, 200)}`);
-  }
-  const payload = await response.json();
-  return statements.map((_, index) => {
-    const result = payload.results[index];
-    if (!result || result.type === "error") {
-      throw new Error(result?.error?.message || "Turso 执行失败");
-    }
-    const cols = result.response.result.cols.map((col) => col.name);
-    return result.response.result.rows.map((row) => {
-      const record = {};
-      row.forEach((value, i) => { record[cols[i]] = fromValue(value); });
-      return record;
-    });
-  });
-}
-
-function toArg(value) {
-  if (value === null || value === undefined) return { type: "null" };
-  if (typeof value === "number") {
-    return Number.isInteger(value)
-      ? { type: "integer", value: String(value) }
-      : { type: "float", value };
-  }
-  return { type: "text", value: String(value) };
-}
-
-function fromValue(value) {
-  switch (value.type) {
-    case "integer": return Number(value.value);
-    case "float": return Number(value.value);
-    case "text": return value.value;
-    case "blob": return value.value || "";
-    default: return null;
-  }
-}
-
-function ftsQuery(query) {
-  return `"${query.replace(/"/g, '""')}"`;
-}
-
-function parseLimit(raw, fallback) {
-  const value = Number.parseInt(raw ?? "", 10);
-  if (!Number.isFinite(value)) return fallback;
-  return Math.max(1, Math.min(value, 500));
-}
-
-function timestamp(ms) {
-  const seconds = Math.max(0, Math.floor(Number(ms || 0) / 1000));
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`;
-}
-
 /** 边缘实例内的粗粒度限流；精确额度仍由源站账户体系保证。 */
 function rateLimited(ip, perMinute) {
   if (!ip) return false;
@@ -292,23 +236,4 @@ function rateLimited(ip, perMinute) {
 
 function clientIp(request) {
   return request.headers.get("CF-Connecting-IP") || "";
-}
-
-function corsHeaders() {
-  return {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-api-key",
-  };
-}
-
-function json(body, status = 200) {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      ...corsHeaders(),
-    },
-  });
 }

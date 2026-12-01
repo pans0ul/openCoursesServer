@@ -3,12 +3,20 @@ import test from "node:test";
 
 import worker from "../src/index.js";
 
-/** 拦截 Worker 对 Turso 的 fetch，并按语句返回预置结果。 */
-function mockTurso(handler) {
+/** 拦截 Worker 对 Turso / OpenRouter 的 fetch，并按语句或提示返回预置结果。 */
+function mockTurso(handler, llm = null) {
   const original = globalThis.fetch;
   const calls = [];
+  const llmCalls = [];
   globalThis.fetch = async (url, init) => {
     const body = JSON.parse(init.body);
+    if (String(url).includes("openrouter.ai")) {
+      llmCalls.push(body);
+      const answer = llm ? llm(body) : { content: "默认回答" };
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: answer.content } }],
+      }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
     calls.push({ url, body });
     const statements = body.requests.filter((item) => item.type === "execute");
     const results = statements.map((item, index) => {
@@ -31,6 +39,7 @@ function mockTurso(handler) {
   };
   return {
     calls,
+    llmCalls,
     restore() { globalThis.fetch = original; },
   };
 }
@@ -52,6 +61,14 @@ function env() {
 function request(path, headers = {}) {
   return new Request(`https://guozhen.test${path}`, {
     headers: { "CF-Connecting-IP": `ip-${Math.random()}`, ...headers },
+  });
+}
+
+function agentRequest(message, ip, conversationId = "") {
+  return new Request("https://guozhen.test/api/agent", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+    body: JSON.stringify({ message, conversation_id: conversationId }),
   });
 }
 
@@ -182,4 +199,122 @@ test("unknown api routes return a migration hint", async () => {
   const body = await response.json();
   assert.equal(response.status, 404);
   assert.match(body.hint, /server\.py/);
+});
+
+test("agent answers course questions with retrieval and keeps history", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("c.subcategory LIKE")) {
+      return [{
+        id: "c9", title: "国学概论", platform: "bilibili", url: "https://b23.tv/x",
+        cover_url: "", teacher: "张老师", institution: "某大学", category: "人文与历史",
+        subcategory: "宗教与文化研究", tags: "国学", summary: "入门导读", updated_at: "2026-01-01",
+      }];
+    }
+    if (stmt.sql.includes("FROM subtitle_search f")) {
+      return [{
+        course_title: "国学概论", platform: "bilibili", course_url: "https://b23.tv/x",
+        cover_url: "", video_id: "BV1", text: "国学入门从经典读起", start_ms: 65000,
+        end_ms: 70000, transcript_type: "platform", transcript_model: "",
+      }];
+    }
+    return [];
+  }, () => ({ content: "推荐《国学概论》，从经典导读开始。" }));
+  try {
+    const first = await worker.fetch(
+      agentRequest("推荐一门国学入门课程", "ip-agent-history"),
+      { ...env(), OPENROUTER_API_KEY: "key" }, {});
+    const body = await first.json();
+    assert.equal(first.status, 200);
+    assert.equal(body.provider, "openrouter");
+    assert.equal(body.reply, "推荐《国学概论》，从经典导读开始。");
+    assert.equal(body.courses[0].title, "国学概论");
+    assert.equal(body.subtitles[0].time, "00:01:05");
+    assert.match(body.conversation_id, /^v1\./);
+    assert.equal(mock.llmCalls.length, 1);
+    assert.match(mock.llmCalls[0].messages.at(-1).content, /国学入门从经典读起/);
+
+    const second = await worker.fetch(
+      agentRequest("这门课难吗", "ip-agent-history", body.conversation_id),
+      { ...env(), OPENROUTER_API_KEY: "key" }, {});
+    assert.equal(second.status, 200);
+    const history = mock.llmCalls[1].messages.map((item) => item.content);
+    assert.ok(history.includes("推荐一门国学入门课程"));
+    assert.ok(history.includes("推荐《国学概论》，从经典导读开始。"));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("agent rejects off-topic questions without calling the model", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(
+      agentRequest("讲个故事", "ip-agent-offtopic"),
+      { ...env(), OPENROUTER_API_KEY: "key" }, {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.provider, "restricted");
+    assert.equal(mock.llmCalls.length, 0);
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("agent needs POST and a message", async () => {
+  const getResponse = await worker.fetch(request("/api/agent"), env(), {});
+  assert.equal(getResponse.status, 405);
+
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(new Request("https://guozhen.test/api/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "ip-agent-empty" },
+      body: JSON.stringify({ message: "  " }),
+    }), env(), {});
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error, "message 不能为空");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("agent explains when the model key is missing", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(new Request("https://guozhen.test/api/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "ip-agent-nokey" },
+      body: JSON.stringify({ message: "推荐一门线性代数课程" }),
+    }), env(), {});
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.match(body.reply, /未配置 LLM API Key/);
+    assert.equal(body.provider, null);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("agent rate limit returns 429 after 20 questions per hour", async () => {
+  const mock = mockTurso(() => [], () => ({ content: "回答" }));
+  try {
+    const ip = "ip-agent-limit";
+    for (let i = 0; i < 20; i += 1) {
+      const response = await worker.fetch(new Request("https://guozhen.test/api/agent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+        body: JSON.stringify({ message: "推荐课程" }),
+      }), { ...env(), OPENROUTER_API_KEY: "key" }, {});
+      assert.equal(response.status, 200, `第 ${i + 1} 次应放行`);
+    }
+    const blocked = await worker.fetch(new Request("https://guozhen.test/api/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
+      body: JSON.stringify({ message: "推荐课程" }),
+    }), { ...env(), OPENROUTER_API_KEY: "key" }, {});
+    assert.equal(blocked.status, 429);
+  } finally {
+    mock.restore();
+  }
 });

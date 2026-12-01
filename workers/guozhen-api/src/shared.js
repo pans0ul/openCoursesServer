@@ -1,0 +1,36 @@
+/** HTTP 响应、时间戳与查询参数的公共小工具。 */
+
+export function corsHeaders() {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization, x-api-key",
+  };
+}
+
+export function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...corsHeaders(),
+    },
+  });
+}
+
+export function ftsQuery(query) {
+  return `"${query.replace(/"/g, '""')}"`;
+}
+
+export function parseLimit(raw, fallback) {
+  const value = Number.parseInt(raw ?? "", 10);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.max(1, Math.min(value, 500));
+}
+
+export function timestamp(ms) {
+  const seconds = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(Math.floor(seconds / 3600))}:${pad(Math.floor((seconds % 3600) / 60))}:${pad(seconds % 60)}`;
+}

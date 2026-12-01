@@ -8,6 +8,12 @@
     "binding": "ASSETS",
     "not_found_handling": "none"
   },
+  "vars": {
+    "OPENROUTER_MODEL": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "OPENROUTER_PROVIDER": "nvidia",
+    "OPENROUTER_REASONING": "0",
+    "OPENROUTER_FALLBACK_MODELS": "particle-ai/particle-1:free,nvidia/nemotron-3-ultra-550b-a55b:free"
+  },
   "workers_dev": true,
   "preview_urls": false,
   "observability": {
