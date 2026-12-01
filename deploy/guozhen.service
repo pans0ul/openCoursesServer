@@ -1,0 +1,24 @@
+[Unit]
+Description=GuozhenServer 公开课索引服务
+After=network.target
+
+[Service]
+Type=simple
+# 按实际部署路径与用户修改
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/openCoursesServer
+Environment=OPENCOURSESSERVER_HOST=127.0.0.1
+Environment=OPENCOURSESSERVER_PORT=8000
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/openCoursesServer/.venv/bin/python scripts/server.py
+Restart=always
+RestartSec=3
+# 只允许写数据目录，其余只读
+ReadWritePaths=/opt/openCoursesServer/data
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

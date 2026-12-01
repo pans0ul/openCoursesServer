@@ -1,0 +1,30 @@
+name: tests
+
+on:
+  pull_request:
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 单元测试
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: 前端脚本语法
+        run: node --check app.js && node --check account.js && node --check workers/guozhen-api/src/index.js
+
+      - name: Worker 单元测试
+        run: node --test workers/guozhen-api/test/worker.test.mjs
+
+      - name: 全功能 E2E
+        run: python tests/e2e_smoke.py
+        env:
+          # 未配置 LLM Key 时 Agent 用例自动降级为 WARN，不会失败
+          OPENROUTER_API_KEY: ""

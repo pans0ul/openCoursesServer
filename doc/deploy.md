@@ -1,0 +1,187 @@
+# 部署上线（MVP）
+
+目标：把服务稳定跑在公网 HTTPS 域名下，支持自动重启、数据库备份和健康检查。
+
+## 1. 准备服务器
+
+- Linux（示例以 Ubuntu 22.04 为准），安装 `python3`、`nginx`、`certbot`
+- 把仓库放到 `/opt/openCoursesServer`，`data/courses_catalog.db` 一并上传
+- 建议单独建 `www-data` 用户运行服务，`data/` 目录归它所有
+
+```bash
+sudo mkdir -p /opt/openCoursesServer
+sudo chown -R www-data:www-data /opt/openCoursesServer
+sudo -u www-data python3 -m venv /opt/openCoursesServer/.venv
+```
+
+> 项目运行时不依赖第三方 Python 包；`.venv` 只是为了固定解释器路径，测试也只用到标准库。
+
+## 2. 配置 `.env`
+
+最少需要：
+
+```ini
+BILIBILI_SESSDATA=...
+YOUTUBE_API_KEY=...
+OPENROUTER_API_KEY=sk-or-v1-...
+
+# 域名与对外地址（A2A Card / MCP 配置里会用到）
+SITE_PUBLIC_URL=https://guozhen.kamaday.com
+MCP_PUBLIC_URL=https://guozhen.kamaday.com/ai-mcp/streamable/mcp
+
+# 申请接入邮件（不配则申请只入库、不发信）
+SMTP_HOST=smtp.qq.com
+SMTP_PORT=465
+SMTP_USER=you@example.com
+SMTP_PASSWORD=授权码
+SMTP_FROM=you@example.com
+APPLY_NOTIFY_EMAIL=admin@example.com
+
+# 管理员邮箱（逗号分隔），登录后账户页出现「申请审核」
+ADMIN_EMAILS=admin@example.com
+
+# 匿名接口限流（可选，默认值见 config.example.py）
+RATE_LIMIT_AGENT_PER_HOUR=20
+RATE_LIMIT_SEARCH_PER_MIN=120
+```
+
+## 3. systemd
+
+```bash
+sudo cp deploy/guozhen.service /etc/systemd/system/guozhen.service
+# 按实际路径/用户修改 WorkingDirectory、User、ExecStart
+sudo systemctl daemon-reload
+sudo systemctl enable --now guozhen
+sudo systemctl status guozhen
+journalctl -u guozhen -f
+```
+
+服务只监听 `127.0.0.1:8000`，对外由 nginx 转发。
+
+## 4. nginx + HTTPS
+
+```bash
+sudo cp deploy/nginx.conf.example /etc/nginx/sites-available/guozhen.conf
+sudo ln -s /etc/nginx/sites-available/guozhen.conf /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx -d guozhen.kamaday.com
+```
+
+**必须**转发 `X-Forwarded-Proto` 和 `X-Forwarded-Host`，否则 A2A Card / MCP 配置里的地址会退化成 `http://`。
+
+### 4.1 接入 Cloudflare（可选，推荐海外访问）
+
+1. DNS 添加 `A` 记录指向服务器 IP，**开启代理（橙色云）**。
+2. SSL/TLS 模式设为 **Full (strict)**；回源证书用 Cloudflare 控制台生成的 **Origin Certificate**（15 年有效，不用续期），配置见 `deploy/nginx.conf.example`。
+3. 建议加两条 Cache Rule：
+   - **Bypass cache**：`/api/*`、`/ai-mcp/*`、`/a2a*`、`/account*`
+   - 其余 HTML/JS/CSS 保持 `no-cache`，由源站协商缓存
+4. 关闭 Rocket Loader、Email Obfuscation（会改写页面脚本）。
+5. **限流依赖真实 IP**：Cloudflare 会带 `CF-Connecting-IP`，应用只在本机回环连接时信任该头（`TRUSTED_PROXY_IPS`，默认 `127.0.0.1,::1`）。如果前面还有一层代理，需把它的出口 IP 加进这个变量，否则所有请求会共用同一个限流桶。
+6. Cloudflare 代理单请求上限约 **100 秒**，超时返回 524。Agent 调模型可能接近该上限，若经常 524，把 Agent 改成异步任务或给该路径单独放宽超时（企业版可调）。
+7. 不想暴露源站端口时，可改用 **Cloudflare Tunnel**：服务器跑 `cloudflared`，nginx 只监听 `127.0.0.1`，无需公网 IP 和证书。
+
+> 中国大陆访问不走 Cloudflare 境内节点，晚高峰可能抖动；面向境内用户建议源站放香港/新加坡，或改用备案服务器。
+
+## 5. 验收
+
+```bash
+curl -fsS https://guozhen.kamaday.com/api/health | python3 -m json.tool
+```
+
+期望看到：
+
+```json
+{
+  "ok": true,
+  "version": "1.5.1",
+  "started_at": "...",
+  "account_quota_monthly": 1000,
+  "email_configured": true
+}
+```
+
+再检查：
+
+- `https://<域名>/`、`/about`、`/account` 正常
+- 注册账号 → 创建 Key → 开通 MCP → 用客户端连接 `/ai-mcp/streamable/mcp`
+- 提交一次「申请接入」，确认申请人邮箱和管理员邮箱都收到信
+
+## 6. GitHub Actions 自动部署
+
+`.github/workflows/deploy.yml` 在推送 `main` 后执行：跑完整测试 → `rsync` 代码 → 重启 systemd → 健康检查。数据库和密钥不会随发布覆盖。
+
+在仓库 **Settings → Secrets and variables → Actions** 配置：
+
+| 类型 | 名称 | 说明 |
+|---|---|---|
+| Secret | `DEPLOY_SSH_KEY` | 部署用私钥（建议单独生成，只授权该服务器） |
+| Secret | `DEPLOY_HOST` | 服务器 IP / 域名 |
+| Secret | `DEPLOY_USER` | SSH 用户（如 `deploy`） |
+| Variable | `DEPLOY_PATH` | 部署目录，如 `/opt/openCoursesServer` |
+| Variable | `SITE_HOST` | 公网域名，用于发布后健康检查（可留空） |
+
+服务器上给部署用户免密重启权限：
+
+```bash
+echo 'deploy ALL=(root) NOPASSWD: /bin/systemctl restart guozhen' | sudo tee /etc/sudoers.d/guozhen-deploy
+sudo chmod 440 /etc/sudoers.d/guozhen-deploy
+```
+
+> 首次部署前，服务器上的 `.env`、`config.py`、`data/` 需手工准备好；`rsync --delete` 已排除它们。
+
+### 6.1 数据库（语料）同步
+
+语料库约 400MB+，**不进 git、不走 CI**，在本地生成后手工同步：
+
+```bash
+# 停服务 → 同步 → 启动，避免写入过程中替换文件
+ssh deploy@<host> 'sudo systemctl stop guozhen'
+rsync -avz --progress data/courses_catalog.db deploy@<host>:/opt/openCoursesServer/data/
+ssh deploy@<host> 'rm -f /opt/openCoursesServer/data/courses_catalog.db-wal /opt/openCoursesServer/data/courses_catalog.db-shm && sudo systemctl start guozhen'
+```
+
+同步后确认 `/api/health` 里的 `subtitle_segments` 已更新。
+
+## 7. 备份
+
+在线备份（不锁库，使用 SQLite backup API）：
+
+```bash
+python3 scripts/backup_db.py --keep 14
+```
+
+建议 crontab：
+
+```cron
+17 3 * * * cd /opt/openCoursesServer && python3 scripts/backup_db.py --keep 14 >> /var/log/guozhen-backup.log 2>&1
+```
+
+恢复：停服务 → 用备份文件覆盖 `data/courses_catalog.db` → 删除同名的 `-wal`/`-shm` 文件 → 启动。
+
+## 8. 常见问题
+
+| 现象 | 原因 / 处理 |
+|---|---|
+| `database is locked` | 已开启 WAL + `busy_timeout=15000`；仍有问题检查是否有两个服务进程同时写同一个库 |
+| 页面图标/样式不更新 | 静态资源已设 `no-cache`，浏览器会协商缓存；HTML 里的图标带 `?v=` 版本号 |
+| `email_configured: false` | `.env` 里 SMTP 没配或没重启服务 |
+| A2A Card 地址是 http | nginx 没转发 `X-Forwarded-Proto`，或 `SITE_PUBLIC_URL` 没配 |
+| 429 | 匿名接口按 IP 限流（Agent 20/小时、搜索 120/分钟、登录 30/10 分钟、申请 5/小时）；API Key 另有 QPS 与月额度 |
+| 上线后全站共用一份限流额度 | 反向代理没传真实 IP。应用只信任本机回环来的 `CF-Connecting-IP` / `X-Real-IP`；多级代理时把上游出口 IP 加进 `TRUSTED_PROXY_IPS` |
+| Cloudflare 524 | 源站处理超过约 100 秒。检查 Agent 模型调用耗时，或改用异步任务 |
+| Cloudflare 下 A2A/MCP 地址是 http | SSL 模式不是 Full(strict)，或 nginx 没转发 `X-Forwarded-Proto` |
+
+## 9. 边缘化（Cloudflare Workers + Turso）
+
+如果 D1 的 500MB 单库上限不够用，可以保持源站不动，先把只读搜索切到
+Workers + Turso，页面和其他接口仍走本机：
+
+- Worker 代码：`workers/guozhen-api/`
+- 建库、导出、导入、上线步骤：`doc/turso.md`
+
+建议先按 `doc/turso.md` 第 6 节的路线 B，只把 `/api/search`、`/api/search_subtitles`、
+`/api/health` 反代到 Worker，确认中文检索和额度消耗正常后再考虑迁页面。
+
+源站静态服务已启用白名单（只允许站点页面与 `logos/`），
+`/.env`、`/config.py`、`data/`、`scripts/` 等不会再被下载；nginx 配置里也有对应的兜底 deny。

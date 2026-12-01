@@ -1,0 +1,82 @@
+# /etc/nginx/sites-available/guozhen.conf
+#
+# 两种 TLS 方式，二选一：
+#   A. Cloudflare 代理 + Origin Certificate（推荐，15 年有效期，不用续期）
+#      证书从 Cloudflare 控制台 → SSL/TLS → Origin Server 生成，
+#      保存为 /etc/ssl/guozhen/origin.pem 与 /etc/ssl/guozhen/origin.key
+#   B. 不走 Cloudflare 代理时，用 Let's Encrypt（certbot）证书路径
+#
+# Cloudflare 侧 SSL/TLS 模式必须设为 Full (strict)，否则回源是明文。
+
+# 可选：让 nginx 日志记录真实客户端 IP（应用层已自行解析，仅影响日志）
+#   curl -s https://www.cloudflare.com/ips-v4 > /etc/nginx/cloudflare-ips.conf
+#   curl -s https://www.cloudflare.com/ips-v6 >> /etc/nginx/cloudflare-ips.conf
+#   sed -i 's/^/set_real_ip_from /; s/$/;/' /etc/nginx/cloudflare-ips.conf
+# 然后取消下面 real_ip 两行的注释并 include 该文件。
+
+server {
+    listen 80;
+    server_name guozhen.kamaday.com;
+
+    # certbot HTTP-01 需要保持明文可达；其余请求跳 HTTPS
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl http2;
+    server_name guozhen.kamaday.com;
+
+    # 方式 A：Cloudflare Origin Certificate
+    ssl_certificate     /etc/ssl/guozhen/origin.pem;
+    ssl_certificate_key /etc/ssl/guozhen/origin.key;
+    # 方式 B：Let's Encrypt
+    # ssl_certificate     /etc/letsencrypt/live/guozhen.kamaday.com/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/guozhen.kamaday.com/privkey.pem;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+
+    # include /etc/nginx/cloudflare-ips.conf;
+    # real_ip_header CF-Connecting-IP;
+
+    server_tokens off;
+    client_max_body_size 2m;
+
+    # 禁止下载隐藏文件、源码、数据库；应用层已有静态白名单，这里再兜一层
+    location ~ /\.(?!well-known) { deny all; }
+    location ~* ^/(data|scripts|tests|doc|deploy|workers|\.git|\.github|__pycache__)/ { deny all; }
+    location ~* \.(py|db|db-wal|db-shm|sql|md|log|example|lock)$ { deny all; }
+    location = /requirements.txt { deny all; }
+
+    # 静态资源交给 nginx 直接返回，减少 Python 进程压力；
+    # 保持 no-cache（与 app 一致），避免发布后浏览器拿到旧 JS/CSS
+    location ~* \.(css|js|svg|png|jpg|jpeg|webp|ico|woff2?)$ {
+        root /opt/openCoursesServer;
+        add_header Cache-Control "no-cache";
+        try_files $uri =404;
+    }
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Host  $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Cloudflare 会带 CF-Connecting-IP，nginx 默认原样转发给应用
+
+        # Agent / MCP 单次请求可能较慢，避免 60s 默认超时
+        proxy_connect_timeout 10s;
+        proxy_send_timeout    90s;
+        proxy_read_timeout    90s;
+        # MCP 若改用 SSE 流式响应，必须关闭缓冲
+        proxy_buffering       off;
+    }
+}
