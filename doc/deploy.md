@@ -94,7 +94,7 @@ curl -fsS https://guozhen.kamaday.com/api/health | python3 -m json.tool
 ```json
 {
   "ok": true,
-  "version": "1.5.1",
+  "version": "1.6.0",
   "started_at": "...",
   "account_quota_monthly": 1000,
   "email_configured": true

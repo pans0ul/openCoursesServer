@@ -1,8 +1,8 @@
 # guozhen-api · Cloudflare Worker
 
-把「果真Server」的**只读公开接口**放到 Cloudflare 边缘，数据来自 Turso（libSQL）。
+把「果真Server」的公开检索与 Agent 问答放到 Cloudflare 边缘，数据来自 Turso（libSQL）。
 Worker 不依赖任何 npm 运行时包，只用 Workers 内置的 `fetch` 调 Turso
-的 `/v2/pipeline` HTTP 接口。
+的 `/v2/pipeline` HTTP 接口和 OpenRouter。
 
 ## 已实现
 
@@ -11,9 +11,10 @@ Worker 不依赖任何 npm 运行时包，只用 Workers 内置的 `fetch` 调 T
 | `GET /api/health` | 课程数、字幕数、来源状态 |
 | `GET /api/search` | 课程搜索（`q` / `category` / `platform` / `limit`） |
 | `GET /api/search_subtitles` | 字幕搜索（`q` / `limit`） |
+| `POST /api/agent` | Agent 问答（`message` / `conversation_id`），Turso 检索 + OpenRouter |
 | 其他路径 | 静态页面（`index.html`、`app.js`、`logos/` 等） |
 
-未迁移：登录注册、API Key、站内评分、Agent、课程申请、MCP/A2A。
+未迁移：登录注册、API Key、站内评分、课程申请、MCP/A2A。
 这些仍由 `scripts/server.py` 处理（见 `doc/turso.md` 的迁移边界）。
 
 ## 线上实例
@@ -22,7 +23,7 @@ Worker 不依赖任何 npm 运行时包，只用 Workers 内置的 `fetch` 调 T
 https://guozhen-api.pans0ul.workers.dev
 ```
 
-`/api/health` 的 `capabilities` 只声明 `search` / `search_subtitles`；
+`/api/health` 的 `capabilities` 为 `search` / `search_subtitles` / `agent`；
 账户、评分、MCP、A2A 仍由 `scripts/server.py` 提供。
 
 ## 本地开发
@@ -33,13 +34,14 @@ npm install                 # 只装 wrangler
 npm run build:assets        # 复制站点静态文件到 public/
 
 # .dev.vars 已在 .gitignore 里，不要把 token 提交
-printf 'TURSO_URL=https://xxx.turso.io\nTURSO_TOKEN=xxx\n' > .dev.vars
+printf 'TURSO_URL=https://xxx.turso.io\nTURSO_TOKEN=xxx\nOPENROUTER_API_KEY=xxx\n' > .dev.vars
 chmod 600 .dev.vars
 npx wrangler dev --port 8787
 ```
 
 已用真实 Turso（新加坡 region）验证：`/api/health` 返回 217 门课 / 1,588,155 条字幕，
-`/api/search?q=线性代数` 与 `/api/search_subtitles?q=特征值` 均正常返回中文结果。
+`/api/search?q=线性代数`、`/api/search_subtitles?q=特征值` 和 `/api/agent` 均正常。
+Agent 实测（`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`）单轮约 3–5 秒。
 
 `public/` 是生成物，已被 `.gitignore` 忽略；不要手工往里放文件，
 需要新增公开静态资源时改 `scripts/build_worker_assets.py` 的白名单。
@@ -51,6 +53,7 @@ cd workers/guozhen-api
 npx wrangler login
 npx wrangler secret put TURSO_URL
 npx wrangler secret put TURSO_TOKEN
+npx wrangler secret put OPENROUTER_API_KEY
 npm run deploy
 ```
 
@@ -63,7 +66,10 @@ npm run deploy
 - 查询长度 ≥ 3 时走 FTS5 `MATCH`（trigram），更短的词退回 `LIKE` / `instr`，
   避免 trigram 对 1–2 字词无结果。
 - 单次请求内多条 SQL 合并成一个 pipeline，减少 Turso 往返。
-- 限流是**单实例内存**计数，只能挡住明显的刷接口；精确额度仍以源站账户体系为准。
+- Agent 的 20 次/小时限流和搜索限流都是**单实例内存**计数，只能挡住明显的刷接口；
+  Worker 多实例/多地区时不是全局精确值。
+- Agent 会话上下文编码在 `conversation_id` 里（最近 8 条消息），不依赖服务端存储。
+- 模型与 provider 在 `wrangler.jsonc` 的 `vars` 里配置，`OPENROUTER_API_KEY` 用 secret。
 - Turso 未配置或查询失败时返回 `503 {"error":"索引服务暂不可用"}`，不返回 HTML。
 
 ## 为什么不在 Worker 里做登录

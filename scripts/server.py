@@ -330,7 +330,7 @@ def connect(prepare_timeout=5):
     return db
 
 
-SERVER_VERSION = "1.5.1"
+SERVER_VERSION = "1.6.0"
 STARTED_AT = ""
 
 

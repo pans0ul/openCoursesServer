@@ -117,6 +117,7 @@ npx wrangler login              # 或在 CI 里用 CLOUDFLARE_API_TOKEN + CLOUDF
 
 npx wrangler secret put TURSO_URL
 npx wrangler secret put TURSO_TOKEN
+npx wrangler secret put OPENROUTER_API_KEY
 
 npm run deploy                  # 会先把静态文件复制到 public/
 ```
@@ -144,11 +145,17 @@ https://guozhen-api.pans0ul.workers.dev
 | `/api/health` | 217 门课 / 1,588,155 条字幕 / 5 个来源 |
 | `/api/search?q=线性代数` | 命中课程正常，带字幕片段数与引用 |
 | `/api/search_subtitles?q=特征值` | 0.6s，返回时间戳和课程名 |
+| `POST /api/agent`（`国学入门课程`） | 约 3–4s，按检索结果回答，无结果时明确说暂未收录 |
 | `/`、`/about`、`/account`、`/logos/*` | 200 |
 | `/.env`、`/config.py`、`/api/account` | 404 |
 
 Worker 的 `/api/health` 不再返回 `mcp_endpoint` / `a2a_endpoint`，
-改为 `capabilities: ["search", "search_subtitles"]`，避免客户端误连未迁移接口。
+改为 `capabilities: ["search", "search_subtitles", "agent"]`，避免客户端误连未迁移接口。
+
+Agent 的模型在 `wrangler.jsonc` 的 `vars` 里配置，当前用
+`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`（OpenRouter 免费模型），
+备用 `particle-ai/particle-1:free` 与 `nvidia/nemotron-3-ultra-550b-a55b:free`。
+Baidu 的免费模型 `baidu/ernie-5.5-flash-preview:free` 上游 TPM 限流严重，不作为默认。
 
 > 国内网络直连 `api.cloudflare.com` 会超时，部署时需让 wrangler 走代理；
 > 也可以改用 `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`，避免浏览器授权。
@@ -157,11 +164,11 @@ Worker 的 `/api/health` 不再返回 `mcp_endpoint` / `a2a_endpoint`，
 
 两条路线，按迁移进度选：
 
-**A. 全量切边缘（只读 MVP）**
+**A. 全量切边缘（搜索 + Agent）**
 
-- Cloudflare 控制台 → Workers → 绑定 `guozhen.kamaday.com`
-- 静态页面与 `/api/search*`、`/api/health` 由 Worker 提供
-- 账户、评分、Agent、申请等接口暂不可用
+- Cloudflare 控制台 → Workers → 绑定域名
+- 静态页面、`/api/search*`、`/api/health`、`/api/agent` 由 Worker 提供
+- 账户、评分、申请等写接口暂不可用
 
 **B. 逐步切换（推荐先跑这段）**
 
@@ -199,21 +206,22 @@ trigram 已实测可用：
 | `MATCH '"特征值"'` | 1,763 |
 
 本地 `wrangler dev` 连真实 Turso 验证过 `/api/health`、`/api/search`、
-`/api/search_subtitles` 和静态页。若换 region 或换服务商后出现
+`/api/search_subtitles`、`/api/agent` 和静态页。若换 region 或换服务商后出现
 `no such tokenizer: trigram`，边缘化方案需要退回源站，或把 FTS 换成外部搜索引擎。
 
 ## 8. 未迁移的能力
 
-以下接口仍由 `scripts/server.py` 提供，Worker 返回 404 + `hint`：
+以下接口仍由 `scripts/server.py` 提供，Worker 对 GET 返回 404、对 POST 返回 501 + `hint`：
 
 - 登录 / 注册 / 登出、账户页、API Key 管理
 - 站内评分 `POST /api/courses/<id>/rating`
-- Agent 对话 `/api/agent`、课程申请 `/api/apply`
+- 课程申请 `/api/apply`
 - MCP `/ai-mcp/streamable/mcp`、A2A `/.well-known/agent.json`
 - 管理后台接口
 
 原因：密码哈希是 PBKDF2-SHA256 310,000 次迭代，超过 Workers 免费档 10ms CPU；
-MCP Streamable HTTP 需要长连接与状态存储，也不适合当前只读 Worker。
+账户与评分还依赖会话 Cookie 与 Turso 写入。MCP Streamable HTTP 需要长连接与状态存储。
+Agent 已迁移到 Worker，会话上下文编码在 `conversation_id` 里，不需要服务端会话。
 
 ## 9. 数据更新
 

@@ -220,3 +220,13 @@
 - **线上验收**：`/api/health` 217 门 / 1,588,155 条；`/api/search?q=线性代数` 正常；`/api/search_subtitles?q=特征值` 0.6s；静态页 200；`/.env`、`/config.py`、`/api/account` 404。
 - **性能**：统计与 FTS 命中改为并行请求，搜索从 1.8s 降到约 1.1–1.5s（本地经代理测）。
 - **部署环境**：本机直连 Cloudflare 超时，需临时把 Clash 切到全局；已封装 `/tmp/opencode/clash_toggle.py` 并在部署后恢复 rule 模式。
+
+### 边缘版 Agent 问答（1.6.0，2026-12-01）
+
+- **原因**：边缘站点直接打开时，Agent 的 `POST /api/agent` 被只读 Worker 拦成 `405 该接口只支持 GET`；同时 `guozhen.kamaday.com` 已指向 HugeDomains，没有可用源站兜底。
+- **实现**：新增 `workers/guozhen-api/src/agent.js`，复用 Turso 课程/字幕检索与 OpenRouter；话题判定、检索词、系统提示由 `scripts/export_agent_terms.py` 从 `server.py` 生成，避免两端漂移。
+- **会话**：最近 8 条消息编码在 `conversation_id` 里，无状态、可跨实例；单条消息上限 1000 字。
+- **模型**：默认 `nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`，备用 `particle-ai/particle-1:free`、`nvidia/nemotron-3-ultra-550b-a55b:free`；Baidu 免费模型上游 TPM 限流严重，已弃用为默认。`OPENROUTER_API_KEY` 用 Worker secret。
+- **限流**：20 次/小时/IP，单实例内存近似；空检索结果会明确提示「暂未收录」，不编造课程名。
+- **验收**：线上 `国学入门课程` 约 3.8s 返回「暂未收录」并给出相关方向；`讲个故事` 返回受限回复；`/api/health` 的 capabilities 增加 `agent`。
+- **测试**：Worker 测试 14 个（新增话题限制、检索上下文、多轮、缺 Key、限流）；Python 单测保持 114 个。
