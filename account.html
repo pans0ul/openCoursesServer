@@ -103,6 +103,12 @@
       font-size:13px;font-weight:600;line-height:1.4;background:var(--surface);color:var(--steel)}
     .badge.on{background:var(--success);color:var(--on-dark)}
     .badge.off{background:var(--coral-light);color:var(--coral-dark)}
+    .badge{white-space:nowrap}
+    table.admin-table{min-width:900px}
+    .admin-table td{white-space:nowrap}
+    .admin-table .cell-sub{display:block;font-size:12px;color:var(--stone)}
+    .admin-table .cell-desc{max-width:200px;overflow:hidden;text-overflow:ellipsis}
+    .badge.rejected{background:var(--surface);color:var(--stone)}
 
     .copy-row{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--hairline);
       border-radius:var(--r-md);padding:10px 16px;margin-bottom:20px}
@@ -184,6 +190,16 @@
       .acct-shell{padding:24px 16px 56px}
       .acct-user #topEmail,.top-actions .apply-open-btn{display:none}
       .stat-card{padding:16px}
+      .table-wrap:has(.keys-table){border:0;overflow:visible;background:transparent}
+      table.keys-table{min-width:0}
+      .keys-table thead{display:none}
+      .keys-table,.keys-table tbody,.keys-table tr,.keys-table td{display:block;width:100%}
+      .keys-table tr{border:1px solid var(--hairline-soft);border-radius:12px;background:var(--canvas);
+        padding:14px 16px;margin-bottom:12px}
+      .keys-table td{border:0;padding:5px 0;display:flex;justify-content:space-between;align-items:center;gap:12px}
+      .keys-table td::before{content:attr(data-label);flex:none;font-size:12px;color:var(--stone)}
+      .keys-table td .bar{width:130px;margin:0}
+      .keys-table td:last-child{justify-content:flex-end;padding-top:10px}
       .stat-card strong{font-size:24px;letter-spacing:-.3px}
       .pane-head h1{font-size:28px}
       .stat-grid{grid-template-columns:1fr 1fr}
@@ -209,6 +225,7 @@
         <span class="avatar" id="topAvatar">G</span>
         <span id="topEmail"></span>
       </span>
+      <button class="lang-button" id="langBtn" type="button">EN</button>
       <a class="apply-open-btn" href="/">返回首页</a>
       <button class="login-button" id="topLogout" type="button" hidden>退出登录</button>
     </div>
@@ -238,6 +255,7 @@
       <button class="side-btn" data-pane="keys">API Key 管理</button>
       <button class="side-btn" data-pane="usage">使用统计</button>
       <button class="side-btn" data-pane="mcp">果真MCP</button>
+      <button class="side-btn" data-pane="admin" id="adminNav" hidden>申请审核</button>
     </aside>
 
     <section class="acct-main" id="acctMain" hidden>
@@ -293,7 +311,7 @@
           <div class="secret"><code id="keyRevealValue"></code><button class="btn btn-sm" id="copyNewKey" type="button">复制</button></div>
         </div>
         <div class="table-wrap">
-          <table class="data-table">
+          <table class="data-table keys-table">
             <thead><tr>
               <th>名称</th><th>前缀</th><th>本月调用</th><th>QPS</th><th>MCP 开通状态</th><th>创建时间</th><th>操作</th>
             </tr></thead>
@@ -414,6 +432,31 @@
           </div>
         </div>
       </div>
+
+      <!-- 申请审核（管理员） -->
+      <div class="acct-pane" data-pane="admin" hidden>
+        <div class="pane-head">
+          <div>
+            <h1>申请审核</h1>
+            <p>查看「申请接入」提交记录并通过 / 驳回。配置了 SMTP 时会同步发邮件通知申请人。</p>
+          </div>
+          <button class="btn btn-sm" id="adminRefresh" type="button">刷新</button>
+        </div>
+        <div class="stat-grid" id="adminStats">
+          <div class="stat-card"><span>待审核</span><strong id="adminPending">0</strong><small>pending</small></div>
+          <div class="stat-card"><span>已通过</span><strong id="adminApproved">0</strong><small>approved</small></div>
+          <div class="stat-card"><span>已驳回</span><strong id="adminRejected">0</strong><small>rejected</small></div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table admin-table">
+            <thead><tr>
+              <th>编号</th><th>申请人</th><th>类型 / 套餐</th><th>用途</th><th>状态</th><th>提交时间</th><th>操作</th>
+            </tr></thead>
+            <tbody id="adminTableBody"></tbody>
+          </table>
+          <p class="hint table-empty" id="adminEmptyHint" hidden>暂无申请记录。</p>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -448,7 +491,7 @@
 
   <footer>
     <a class="brand footer-brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span></a>
-    <span>真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
+    <span>真实公开课数据开放平台 · 课程内容及播放由原平台提供 · <a href="/terms">服务条款</a> · <a href="/privacy">隐私政策</a></span>
     <span>© 2026 果真Server</span>
   </footer>
 

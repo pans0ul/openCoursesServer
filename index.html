@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
-  <meta name="theme-color" content="#f7f8fa"/>
+  <meta name="theme-color" content="#ffffff"/>
   <title>果真Server 真实公开课数据开放平台</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,13 +19,13 @@
 
     /* ── 封面图 ── */
     .course-cover img{width:100%;height:100%;object-fit:cover;border-radius:12px 12px 0 0;display:block}
-    .cover-fallback{width:100%;height:100%;display:flex;align-items:center;justify-content:center;border-radius:12px 12px 0 0;font-size:2.5rem;font-weight:800;color:#fff;letter-spacing:-.02em}
+    .cover-fallback{width:100%;height:100%;display:flex;align-items:center;justify-content:center;border-radius:12px 12px 0 0;font-size:2.5rem;font-weight:600;color:#fff;letter-spacing:-.02em}
 
     /* ── 字幕命中卡 ── */
     #subtitleHits{margin:0 0 28px}
     .sub-hit{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 18px;display:flex;align-items:flex-start;gap:14px;transition:box-shadow .15s}
-    .sub-hit:hover{box-shadow:0 4px 16px rgba(0,0,0,.08)}
-    .sub-ts{background:#1c1c1e;color:#fff;border:1px solid #1c1c1e;border-radius:9999px;padding:6px 12px;font-size:.82rem;font-weight:700;white-space:nowrap;text-decoration:none;flex-shrink:0;display:flex;align-items:center;gap:4px}
+    .sub-hit:hover{box-shadow:0 4px 12px rgba(5,0,56,.06)}
+    .sub-ts{background:#1c1c1e;color:#fff;border:1px solid #1c1c1e;border-radius:9999px;padding:6px 12px;font-size:.82rem;font-weight:600;white-space:nowrap;text-decoration:none;flex-shrink:0;display:flex;align-items:center;gap:4px}
     .sub-ts:hover{background:#2c2c34;border-color:#2c2c34}
     .sub-ts:focus-visible{outline:3px solid #ffd02f;outline-offset:2px}
     .sub-body{flex:1;min-width:0}
@@ -85,7 +85,7 @@
     /* 头部 */
     .apply-header{display:flex;align-items:center;gap:14px;margin-bottom:20px}
     .apply-brand-logo{width:40px;height:40px;border-radius:10px;flex-shrink:0}
-    .apply-header h3{margin:0 0 2px;font-size:1.15rem;font-weight:700;color:#1c1c1e}
+    .apply-header h3{margin:0 0 2px;font-size:1.15rem;font-weight:600;color:#1c1c1e}
     .apply-header p{margin:0;font-size:.82rem;color:#6b6f7e}
 
     /* 类型标签 */
@@ -100,7 +100,7 @@
     .apply-required{color:#e53e3e;font-size:.75rem}
     .apply-optional{font-size:.72rem;font-weight:500;color:#a5a8b5;background:#f7f8fa;border-radius:9999px;padding:1px 7px}
     .apply-field input,.apply-field textarea,.apply-field select{width:100%;border:1px solid #e0e2e8;border-radius:8px;padding:10px 12px;font-size:.9rem;background:#fff;color:#1c1c1e;box-sizing:border-box;outline:none;transition:border-color .15s,box-shadow .15s;font-family:inherit}
-    .apply-field input:focus,.apply-field textarea:focus,.apply-field select:focus{border-color:#1c1c1e;box-shadow:0 0 0 3px rgba(28,28,30,.08)}
+    .apply-field input:focus,.apply-field textarea:focus,.apply-field select:focus{border-color:#4262ff;box-shadow:inset 0 0 0 1px #4262ff}
     .apply-field input.has-error,.apply-field textarea.has-error{border-color:#e53e3e}
     .apply-field-err{display:block;font-size:.75rem;color:#e53e3e;margin-top:3px;min-height:1em}
 
@@ -112,10 +112,10 @@
     .plan-card.active{border-color:#1c1c1e;background:#fafafa}
     .plan-card h4{margin:0 0 2px;font-size:.85rem;font-weight:600;color:#1c1c1e}
     .plan-card .plan-quota{font-size:.75rem;color:#8e91a0;margin-bottom:4px}
-    .plan-card .plan-price{font-size:.88rem;font-weight:700;color:#1c1c1e}
+    .plan-card .plan-price{font-size:.88rem;font-weight:600;color:#1c1c1e}
     .plan-card.active .plan-price{color:#ffd02f;text-shadow:0 0 0 1px #1c1c1e}
     .plan-card.active .plan-price{color:#1c1c1e}
-    .plan-free-badge{display:inline-block;background:#ffd02f;color:#1c1c1e;font-size:.68rem;font-weight:700;border-radius:9999px;padding:1px 7px;margin-left:4px;vertical-align:middle}
+    .plan-free-badge{display:inline-block;background:#ffd02f;color:#1c1c1e;font-size:.68rem;font-weight:600;border-radius:9999px;padding:1px 7px;margin-left:4px;vertical-align:middle}
 
     /* 条款 */
     .apply-terms{display:flex;align-items:flex-start;gap:9px;margin-bottom:4px;cursor:pointer;font-size:.82rem;color:#555a6a;line-height:1.5}
@@ -123,7 +123,7 @@
     .apply-terms a{color:#1c1c1e;text-decoration:underline}
 
     /* 提交按钮 */
-    .apply-submit{width:100%;background:#1c1c1e;color:#fff;border:none;border-radius:9999px;padding:13px;font-size:.95rem;font-weight:700;cursor:pointer;margin-top:12px;transition:opacity .15s}
+    .apply-submit{width:100%;background:#1c1c1e;color:#fff;border:none;border-radius:9999px;padding:13px;font-size:.95rem;font-weight:600;cursor:pointer;margin-top:12px;transition:opacity .15s}
     .apply-submit:hover{opacity:.88}
     .apply-submit:disabled{opacity:.45;cursor:not-allowed}
     .apply-footnote{text-align:center;font-size:.75rem;color:#a5a8b5;margin:8px 0 0}
@@ -134,7 +134,7 @@
 
     /* 成功状态 */
     .apply-success{text-align:center;padding:16px 8px 8px}
-    .apply-success-icon{width:56px;height:56px;border-radius:50%;background:#1c1c1e;color:#ffd02f;display:flex;align-items:center;justify-content:center;font-size:1.6rem;font-weight:700;margin:0 auto 16px}
+    .apply-success-icon{width:56px;height:56px;border-radius:50%;background:#1c1c1e;color:#ffd02f;display:flex;align-items:center;justify-content:center;font-size:1.6rem;font-weight:600;margin:0 auto 16px}
     .apply-success h3{font-size:1.2rem;margin:0 0 8px;color:#1c1c1e}
     .apply-success p{font-size:.9rem;color:#6b6f7e;margin:0 0 16px;line-height:1.6}
     .apply-success-meta{background:#f7f8fa;border-radius:12px;padding:12px 16px;font-size:.82rem;color:#555a6a;margin-bottom:20px;text-align:left;line-height:1.8}
@@ -180,6 +180,7 @@
       <img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span>
     </a>
     <nav class="main-nav" aria-label="主导航">
+      <span class="nav-indicator" aria-hidden="true"></span>
       <a class="active" href="#discover">发现课程</a>
       <a href="#how">字幕搜索</a>
       <a href="#sources">课程平台</a>
@@ -335,7 +336,7 @@
 
   <footer>
     <a class="brand footer-brand" href="#top"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span></a>
-    <span>真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
+    <span>真实公开课数据开放平台 · 课程内容及播放由原平台提供 · <a href="/terms">服务条款</a> · <a href="/privacy">隐私政策</a></span>
     <span>© 2026 果真Server</span>
   </footer>
 
@@ -395,7 +396,7 @@
         <!-- 服务条款 -->
         <label class="apply-terms">
           <input type="checkbox" id="applyAgree"/>
-          <span>我已阅读并同意<a href="#" onclick="return false">服务条款</a>，数据仅用于课程索引目的</span>
+          <span>我已阅读并同意<a href="/terms" target="_blank" rel="noopener">服务条款</a>，数据仅用于课程索引目的</span>
         </label>
         <span class="apply-field-err" id="applyAgreeErr"></span>
 

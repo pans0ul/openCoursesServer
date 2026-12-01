@@ -58,6 +58,7 @@ function applyLanguage() {
   document.querySelector('#agentGreeting').textContent = tx('你好！我是果真课程助手，只解答公开课相关问题，比如课程推荐、内容难度和学习路径。试试问我：「推荐入门机器学习的课程」','Hi! I’m the Guozhen course assistant. I only answer questions about open courses — recommendations, difficulty, and learning paths. Try: “recommend a beginner machine learning course”.');
   const favicon = document.querySelector('#faviconLink');
   if (favicon) favicon.href = language === 'en' ? '/logos/favicon-en.svg?v=20261129' : '/logos/favicon-zh.svg?v=20261129';
+  moveNavIndicator();
 }
 
 // ── 套餐配置 ──────────────────────────────────────────────────────────────
@@ -88,13 +89,25 @@ function courseTags(raw) {
 
 function ratingMeta(course) {
   if (course.rating_value == null || course.rating_scale == null)
-    return `<p class="rating-meta rating-unavailable">${tx('暂无已核验的课程评分','No verified course rating yet')}</p>`;
+    return `<p class="rating-meta rating-unavailable">${tx('暂无评分','No ratings yet')}</p>`;
   const score = Number(course.rating_value);
   const scale = Number(course.rating_scale);
   if (!Number.isFinite(score) || !Number.isFinite(scale) || scale <= 0) return '';
   const count = Number(course.rating_count || 0);
   const details = [course.rating_source, course.rating_checked_at ? `${tx('核查于','Checked on')} ${course.rating_checked_at.slice(0, 10)}` : ''].filter(Boolean).join(' · ');
-  return `<p class="rating-meta"${details ? ` title="${esc(details)}"` : ''}>★ ${score.toFixed(1)} / ${scale}${count > 0 ? ` · ${count.toLocaleString()} ${tx('条评价','ratings')}` : ''}${course.rating_source ? ` · ${esc(course.rating_source)}` : ''}</p>`;
+  return `<p class="rating-meta"${details ? ` title="${esc(details)}"` : ''}>★ ${score.toFixed(1)} / ${scale}${count > 0 ? ` · ${count.toLocaleString()} ${tx('条评价','ratings')}` : ''}${course.rating_source ? ` · ${esc(tx(course.rating_source, 'User ratings'))}` : ''}</p>`;
+}
+
+function ratingControls(course) {
+  if (!currentUser) {
+    return `<p class="rating-login"><a href="/account">${tx('登录后可评分','Sign in to rate this course')}</a></p>`;
+  }
+  const mine = Number(course.my_rating || 0);
+  const stars = [1, 2, 3, 4, 5].map(value =>
+    `<button class="rate-star${value <= mine ? ' on' : ''}" type="button"
+       data-rate="${value}" data-course="${esc(course.id)}"
+       aria-label="${tx('评','Rate')} ${value} ${tx('星','stars')}" title="${value} ★">★</button>`).join('');
+  return `<div class="rate-row"><span>${tx('我的评分','My rating')}</span>${stars}</div>`;
 }
 
 function courseMetrics(course) {
@@ -144,6 +157,7 @@ let searchMode = localStorage.getItem('guozhen-search-mode') === 'agent' ? 'agen
 let saved = new Set();
 try { saved = new Set(JSON.parse(localStorage.getItem('guozhen-saved-courses') || '[]')); } catch (_) {}
 let courses = [], sources = [], subtitleHits = [];
+let currentUser = null;
 let applyType = 'personal', selectedPlan = 'personal_free';
 localStorage.removeItem('guozhen-session');
 
@@ -266,6 +280,7 @@ function render() {
         <h3>${esc(c.title)}</h3>
         <p class="teacher">${esc([c.teacher,c.institution].filter(Boolean).join(' · ')||tx('来源平台公开课程','Public course from source platform'))}</p>
         ${ratingMeta(c)}
+        ${ratingControls(c)}
         ${courseMetrics(c)}
         ${hit ? `<p class="teacher subtitle-excerpt">${tx('字幕命中：','Caption match: ')}${esc(hit[1])}${hit[2] === 'asr' ? ` <span class="transcript-badge" title="${esc(hit[3] || '')}">${tx('AI 转写','AI transcript')}</span>` : ''}</p>` : ''}
         <div class="card-bottom">
@@ -290,6 +305,36 @@ function render() {
     emptyEl.querySelector('p').textContent  = query ? tx('换个关键词试试。','Try a different keyword.') : tx('先运行同步命令获取课程。','Run the catalog sync to add courses.');
   }
   document.querySelector('#loadMore').parentElement.hidden = !!query || category !== '全部';
+
+  grid.querySelectorAll('.rate-star').forEach(button => button.addEventListener('click', async () => {
+    const courseId = button.dataset.course;
+    const value = Number(button.dataset.rate);
+    try {
+      const response = await fetch(`/api/courses/${encodeURIComponent(courseId)}/rating`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({value}),
+      });
+      const data = await response.json();
+      if (!response.ok) { toast(data.error || tx('评分失败，请稍后再试','Rating failed, please try again')); return; }
+      const course = courses.find(item => item.id === courseId);
+      if (course) {
+        course.my_rating = value;
+        course.rating_value = data.rating.value;
+        course.rating_scale = data.rating.scale;
+        course.rating_count = data.rating.count;
+        course.rating_source = data.rating.source;
+      }
+      const card = button.closest('.course-card');
+      card.querySelectorAll('.rate-star').forEach(star =>
+        star.classList.toggle('on', Number(star.dataset.rate) <= value));
+      const meta = card.querySelector('.rating-meta');
+      if (meta && course) meta.outerHTML = ratingMeta(course);
+      toast(tx('评分已保存','Rating saved'));
+    } catch (_) {
+      toast(tx('网络错误，请稍后重试','Network error. Please try again.'));
+    }
+  }));
 
   grid.querySelectorAll('.timestamp-button').forEach(b => b.addEventListener('click', () => {
     const {time, seconds, platform, url} = b.dataset;
@@ -752,7 +797,11 @@ document.querySelector('#demoSearch').addEventListener('click', () => {
 fetch('/api/account')
   .then(response => response.ok ? response.json() : null)
   .then(data => {
-    if (data && data.user) document.querySelector('#loginBtn').textContent = data.user.display_name;
+    if (data && data.user) {
+      currentUser = data.user;
+      document.querySelector('#loginBtn').textContent = data.user.display_name;
+      render();
+    }
   })
   .catch(() => {});
 
@@ -766,6 +815,68 @@ document.querySelector('#langBtn').addEventListener('click', () => {
   if (!document.querySelector('#applyModal').classList.contains('hidden')) renderPlans(applyType);
   render(); renderSources();
 });
+// ── 顶部导航：滑动下划线 ────────────────────────────────────────────────
+const mainNav = document.querySelector('.main-nav');
+const navIndicator = document.querySelector('.nav-indicator');
+const navSections = [
+  {id: 'discover', link: mainNav && mainNav.querySelector('a[href="#discover"]')},
+  {id: 'how', link: mainNav && mainNav.querySelector('a[href="#how"]')},
+  {id: 'sources', link: mainNav && mainNav.querySelector('a[href="#sources"]')},
+].filter(section => section.link);
+
+function moveNavIndicator() {
+  if (!mainNav || !navIndicator) return;
+  const active = mainNav.querySelector('a.active');
+  if (!active) { navIndicator.style.width = '0px'; return; }
+  navIndicator.style.width = `${active.offsetWidth}px`;
+  navIndicator.style.transform = `translateX(${active.offsetLeft}px)`;
+}
+
+function setActiveNav(link) {
+  if (!mainNav || !link || link.classList.contains('active')) return;
+  mainNav.querySelectorAll('a').forEach(item => item.classList.toggle('active', item === link));
+  moveNavIndicator();
+}
+
+if (mainNav && navIndicator) {
+  let navLockUntil = 0;
+  const releaseNavLock = () => { navLockUntil = 0; };
+  mainNav.querySelectorAll('a[href^="#"]').forEach(link => {
+    link.addEventListener('click', () => {
+      // 平滑滚动期间不让 scrollspy 抢回选中态（滚动结束或超时后恢复）
+      navLockUntil = performance.now() + 2600;
+      setActiveNav(link);
+    });
+  });
+  window.addEventListener('scrollend', releaseNavLock);
+
+  let navTicking = false;
+  window.addEventListener('scroll', () => {
+    if (navTicking) return;
+    navTicking = true;
+    requestAnimationFrame(() => {
+      navTicking = false;
+      if (navLockUntil && performance.now() < navLockUntil) return;
+      navLockUntil = 0;
+      let current = navSections[0] && navSections[0].link;
+      for (const section of navSections) {
+        const el = document.getElementById(section.id);
+        if (el && el.getBoundingClientRect().top <= 140) current = section.link;
+      }
+      // 页面滚到底时，最后一个区块可能永远到不了顶部阈值
+      const atBottom = Math.ceil(window.innerHeight + window.scrollY)
+        >= document.documentElement.scrollHeight - 2;
+      if (atBottom && navSections.length) current = navSections[navSections.length - 1].link;
+      setActiveNav(current);
+    });
+  }, {passive: true});
+
+  window.addEventListener('resize', moveNavIndicator);
+  window.addEventListener('load', moveNavIndicator);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveNavIndicator);
+  moveNavIndicator();
+}
+
 document.querySelector('#menuBtn').addEventListener('click', () => toast(tx('发现课程 · 字幕搜索 · 课程平台 · 关于','Discover courses · Caption search · Platforms · About')));
 
 document.addEventListener('keydown', e => {
