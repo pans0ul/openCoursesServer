@@ -282,3 +282,19 @@
   但微信「网站应用」需要企业主体认证，且通常要求域名 ICP 备案，当前 Cloudflare 域名不满足，
   已移除代码。
 - **测试**：Worker 31 个（新增微信开始/回调/token 失败/供应商列表 4 个），Python 117 个全通过。
+
+### 邮箱验证码登录（1.8.0，2026-12-02）
+
+- **背景**：国内用户用不了 GitHub/Google，国内 OAuth（QQ/微博/微信/支付宝）又都要求
+  ICP 备案，当前 Cloudflare 域名不满足；密码登录受 Workers 免费档 10ms CPU 限制。
+  邮箱验证码是唯一同时覆盖国内与海外、且不需要备案的方案。
+- **接口**：`POST /api/auth/email/start` 发 6 位码，`POST /api/auth/email/verify` 校验并签发会话。
+- **安全**：码 10 分钟有效、最多 5 次尝试、同邮箱 60 秒冷却、同 IP 每小时 10 次；
+  库里只存 `SHA-256(pepper:email:code)`，不存明文；用后写 `consumed_at`。
+- **发信**：只走 HTTP API（Workers 无 SMTP），支持 `EMAIL_PROVIDER=resend|brevo`；
+  未配置 `EMAIL_API_KEY/EMAIL_FROM` 时接口 503，登录卡片不显示该方式。
+- **账号**：验证码登录按邮箱查找或新建用户，`password_hash` 存空字符串，与 OAuth 账号共用 `users` 表。
+- **前端**：`/account` 在 OAuth 按钮下方显示「或使用邮箱验证码」，发送后切换为验证码输入 + 60 秒重发倒计时；
+  源站没有 `/api/auth/providers`，继续显示邮箱密码表单。
+- **测试**：Worker 35 个（新增邮箱验证码 8 个），Python 117 个全通过；
+  真实 Turso 上验证了 `login_codes` 的建表、写入、attempts 自增与清理。

@@ -212,6 +212,16 @@ def _initialize_database(db):
             PRIMARY KEY (provider, subject)
         );
         CREATE INDEX IF NOT EXISTS oauth_identities_user ON oauth_identities(user_id);
+        CREATE TABLE IF NOT EXISTS login_codes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL,
+            code_hash TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            consumed_at TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS login_codes_email ON login_codes(email, created_at);
         CREATE TABLE IF NOT EXISTS user_api_keys (
             id TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL,

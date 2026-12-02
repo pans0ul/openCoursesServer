@@ -16,6 +16,8 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 | `GET /api/auth/github/start` | GitHub OAuth 登录入口（302 到 GitHub） |
 | `GET /api/auth/github/callback` | GitHub 回调，换 token → 建会话 → 302 回 `/account` |
 | `GET /api/auth/google/start` · `callback` | Google 登录（未配置密钥时返回 503） |
+| `POST /api/auth/email/start` | 发送邮箱验证码（`email`），库里只存哈希 |
+| `POST /api/auth/email/verify` | 校验验证码（`email` / `code`）并签发会话 |
 | `POST /api/auth/logout` | 退出登录，删除会话行 |
 | `GET /api/account` | 当前用户、额度与 API Key 列表 |
 | `POST /api/courses/<id>/rating` | 站内评分 1–5（需登录） |
@@ -31,6 +33,8 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 - 第三方 `access_token` **不落库**，只用来读一次用户资料。
 - 会话 token 随机 32 字节，库里只存 SHA-256（`user_sessions.token_hash`）。
 - 老用户按**已验证邮箱**自动绑定（`users.email` 大小写不敏感匹配）。
+- 邮箱验证码：6 位数字、10 分钟有效、最多 5 次尝试、同一邮箱 60 秒冷却；
+  库里只存 `SHA-256(pepper:email:code)`，用后即标记 `consumed_at`。
 - 多个 `Set-Cookie` 必须逐条 append；逗号拼进一个头会被浏览器整条丢弃（登录后又回登录页）。
 - 第三方身份存 `oauth_identities(provider, subject, user_id, ...)`。
 
@@ -41,7 +45,8 @@ https://guozhen-api.pans0ul.workers.dev
 ```
 
 `/api/health` 的 `capabilities` 为 `search` / `search_subtitles` / `agent` /
-`account` / `rating` / `apply`，`oauth_providers` 列出已配置的登录方式。
+`account` / `rating` / `apply`（配置邮箱后多一个 `email_login`），
+`oauth_providers` 列出已配置的第三方登录方式。
 API Key 管理、使用统计、MCP、A2A 仍由 `scripts/server.py` 提供。
 
 ## 本地开发
@@ -72,6 +77,10 @@ npx wrangler login
 npx wrangler secret put TURSO_URL
 npx wrangler secret put TURSO_TOKEN
 npx wrangler secret put OPENROUTER_API_KEY
+# 邮箱验证码（不配则 /api/auth/email/* 返回 503，登录卡片不显示该方式）
+npx wrangler secret put EMAIL_API_KEY
+npx wrangler secret put EMAIL_FROM
+# 可选：EMAIL_PROVIDER=brevo、LOGIN_CODE_PEPPER
 npx wrangler secret put GITHUB_OAUTH_CLIENT_ID
 npx wrangler secret put GITHUB_OAUTH_CLIENT_SECRET
 # Google 登录（已配置；不配则 /api/auth/google/start 返回 503）

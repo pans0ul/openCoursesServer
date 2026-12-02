@@ -6,6 +6,7 @@ import {
   stateCookieName, STATE_TTL_SECONDS, SESSION_TTL_SECONDS,
 } from "./session.js";
 import { turso } from "./turso.js";
+import { findOrCreateUserByEmail } from "./users.js";
 
 const PROVIDERS = {
   github: {
@@ -216,25 +217,7 @@ async function upsertUser(env, providerId, profile) {
 
   const email = profile.email || profile.fallbackEmail;
   const now = new Date().toISOString();
-
-  const [existing] = await turso(env, [{
-    sql: "SELECT id FROM users WHERE lower(email)=lower(?)",
-    args: [email],
-  }]);
-
-  let userId;
-  if (existing.length) {
-    userId = existing[0].id;
-  } else {
-    const [, [created]] = await turso(env, [
-      {
-        sql: "INSERT INTO users(email,display_name,password_hash,created_at) VALUES(?,?,?,?)",
-        args: [email, profile.displayName.slice(0, 80), "", now],
-      },
-      { sql: "SELECT id FROM users WHERE lower(email)=lower(?) ORDER BY id DESC LIMIT 1", args: [email] },
-    ]);
-    userId = created.id;
-  }
+  const userId = await findOrCreateUserByEmail(env, email, profile.displayName);
 
   await turso(env, [{
     sql: `INSERT OR IGNORE INTO oauth_identities(provider,subject,user_id,email,login,created_at)

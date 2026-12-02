@@ -17,6 +17,8 @@ const state = {
   capsKey: null,
   authMode: 'login',
   authProviders: [],
+  emailLogin: false,
+  email: '',
 };
 
 // ── 中英切换 ────────────────────────────────────────────────────────────
@@ -33,6 +35,15 @@ const ACCOUNT_EN = {
   '正在加载登录方式…': 'Loading sign-in options…',
   '用 GitHub 登录': 'Continue with GitHub',
   '用 Google 登录': 'Continue with Google',
+  '或使用邮箱验证码': 'or use an email code',
+  '发送验证码': 'Send code',
+  '重新发送': 'Resend code',
+  '6 位验证码': '6-digit code',
+  '验证码已发送，10 分钟内有效': 'Code sent. Valid for 10 minutes.',
+  '验证码已重新发送': 'Code sent again.',
+  '请输入 6 位数字验证码': 'Enter the 6-digit code.',
+  '请填写邮箱': 'Enter your email address.',
+  '登录成功': 'Signed in.',
   '登录已过期，请重新点击登录按钮。': 'Sign-in expired. Please try again.',
   '第三方登录失败，请稍后重试。': 'Sign-in failed. Please try again later.',
   '登录失败，请重试。': 'Sign-in failed. Please retry.',
@@ -341,23 +352,105 @@ function applyCapabilities(account) {
 
 async function setupAuthOptions() {
   let providers = [];
+  let emailEnabled = false;
   try {
     const data = await api('/api/auth/providers');
     providers = Array.isArray(data.providers) ? data.providers : [];
-  } catch (_) { /* 探测失败按无 OAuth 处理，保留邮箱密码表单 */ }
+    emailEnabled = Boolean(data.email);
+  } catch (_) { /* 源站没有该接口：保留邮箱密码表单 */ }
 
   state.authProviders = providers;
-  if (providers.length) {
-    $('#oauthBox').hidden = false;
+  state.emailLogin = emailEnabled;
+  if (providers.length || emailEnabled) {
     $('#authForm').hidden = true;
+    $('#oauthBox').hidden = !providers.length;
     $$('#oauthBox [data-provider]').forEach(link => {
       link.hidden = !providers.includes(link.dataset.provider);
     });
+    $('#emailForm').hidden = !emailEnabled;
+    $('#emailDivider').hidden = !(providers.length && emailEnabled);
   }
   $('#gateLoading').hidden = true;
   $('#gateBody').hidden = false;
   applyI18n();
 }
+
+// ── 邮箱验证码 ──────────────────────────────────────────────────────────
+function setResendCooldown(seconds) {
+  const button = $('#emailResend');
+  clearInterval(setResendCooldown.timer);
+  let left = Math.max(0, Number(seconds) || 60);
+  button.disabled = true;
+  const label = value => (language === 'en' ? `Resend in ${value}s` : `${value}s 后可重新发送`);
+  button.textContent = label(left);
+  setResendCooldown.timer = setInterval(() => {
+    left -= 1;
+    if (left <= 0) {
+      clearInterval(setResendCooldown.timer);
+      button.disabled = false;
+      button.textContent = t('重新发送');
+      return;
+    }
+    button.textContent = label(left);
+  }, 1000);
+}
+
+function requestEmailCode(email) {
+  return api('/api/auth/email/start', {method: 'POST', body: JSON.stringify({email})});
+}
+
+$('#emailForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const email = $('#emailInput').value.trim();
+  if (!email) { toast(t('请填写邮箱')); return; }
+  const button = $('#emailSend');
+  button.disabled = true;
+  try {
+    const data = await requestEmailCode(email);
+    state.email = email;
+    $('#emailForm').hidden = true;
+    $('#emailVerifyForm').hidden = false;
+    $('#codeInput').value = '';
+    $('#codeInput').focus();
+    toast(t('验证码已发送，10 分钟内有效'));
+    setResendCooldown(data.resend_after || 60);
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+$('#emailResend').addEventListener('click', async () => {
+  if (!state.email) return;
+  try {
+    const data = await requestEmailCode(state.email);
+    toast(t('验证码已重新发送'));
+    setResendCooldown(data.resend_after || 60);
+  } catch (error) {
+    toast(error.message);
+  }
+});
+
+$('#emailVerifyForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const code = $('#codeInput').value.trim();
+  if (!/^\d{6}$/.test(code)) { toast(t('请输入 6 位数字验证码')); return; }
+  const button = $('#emailVerifyBtn');
+  button.disabled = true;
+  try {
+    await api('/api/auth/email/verify', {
+      method: 'POST',
+      body: JSON.stringify({email: state.email, code}),
+    });
+    await boot();
+    toast(t('登录成功'));
+  } catch (error) {
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+  }
+});
 
 function setAuthMode(mode) {
   state.authMode = mode;

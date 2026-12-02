@@ -155,6 +155,8 @@
     .gate-card .btn{width:100%;margin-top:4px}
     .gate-oauth{display:flex;flex-direction:column;gap:10px}
     .gate-loading{margin:18px 0 0!important;font-size:13px!important;color:var(--stone)!important}
+    .gate-divider{margin:16px 0 8px!important;font-size:12px!important;color:var(--stone)!important}
+    .gate-card .btn:disabled{opacity:.5;cursor:not-allowed}
     .gate-error{margin:14px 0 0!important;color:var(--coral-dark)!important;font-size:13px;line-height:1.5}
 
     /* 弹窗：elevation 4 */
@@ -256,6 +258,17 @@
             <input id="authEmail" type="email" placeholder="邮箱" autocomplete="email" required/>
             <input id="authPassword" type="password" placeholder="密码（至少 8 位）" autocomplete="current-password" required/>
             <button class="btn btn-dark" id="authSubmit" type="submit">登录</button>
+          </form>
+          <p class="gate-divider" id="emailDivider" hidden>或使用邮箱验证码</p>
+          <form id="emailForm" hidden>
+            <input id="emailInput" type="email" placeholder="邮箱" autocomplete="email" required/>
+            <button class="btn btn-dark" id="emailSend" type="submit">发送验证码</button>
+          </form>
+          <form id="emailVerifyForm" hidden>
+            <input id="codeInput" inputmode="numeric" autocomplete="one-time-code" maxlength="6"
+                   placeholder="6 位验证码" required/>
+            <button class="btn btn-dark" id="emailVerifyBtn" type="submit">登录</button>
+            <button class="btn" type="button" id="emailResend" disabled>重新发送</button>
           </form>
         </div>
         <p class="gate-error" id="authError" hidden></p>

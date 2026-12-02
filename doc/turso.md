@@ -228,7 +228,8 @@ trigram 已实测可用：
 远超 Workers 免费档 10ms CPU；改用 OAuth 后服务端只做一次 SHA-256 会话校验，
 CPU 开销可以忽略，也不需要改动老用户的密码哈希。
 
-`oauth_identities` 表由 `python3 scripts/migrate_oauth_turso.py` 创建（幂等）。
+`oauth_identities` 表由 `python3 scripts/migrate_oauth_turso.py` 创建（幂等）；
+邮箱验证码表 `login_codes` 由 `python3 scripts/migrate_email_login_turso.py` 创建（幂等）。
 
 ## 9. 数据更新
 

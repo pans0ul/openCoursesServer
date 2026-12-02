@@ -14,12 +14,13 @@
  */
 
 import { handleAccount, handleApply, handleLogout, handleRating } from "./account.js";
+import { emailLoginEnabled, handleEmailStart, handleEmailVerify } from "./emailauth.js";
 import { handleAgent } from "./agent.js";
 import { handleOAuthCallback, handleOAuthStart, oauthProviders } from "./oauth.js";
 import { corsHeaders, ftsQuery, json, parseLimit, timestamp } from "./shared.js";
 import { turso } from "./turso.js";
 
-const SERVER_VERSION = "1.7.1";
+const SERVER_VERSION = "1.8.0";
 const PROJECT = "GuozhenServer";
 const SEARCH_RATE_LIMIT = 120;
 const OAUTH_PROVIDER_IDS = ["github", "google"];
@@ -66,7 +67,17 @@ async function routeApi(request, env, url, path) {
 
   if (path === "/api/auth/providers") {
     if (method !== "GET") return json({ error: "该接口只支持 GET" }, 405);
-    return json({ providers: oauthProviders(env).map((item) => item.id) });
+    return json({
+      providers: oauthProviders(env).map((item) => item.id),
+      email: emailLoginEnabled(env),
+    });
+  }
+
+  if (path === "/api/auth/email/start" || path === "/api/auth/email/verify") {
+    if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
+    return path.endsWith("/start")
+      ? handleEmailStart(request, env)
+      : handleEmailVerify(request, env);
   }
 
   const oauthMatch = path.match(/^\/api\/auth\/([a-z]+)\/(start|callback)$/);
@@ -136,7 +147,10 @@ async function health(env) {
     project: PROJECT,
     version: SERVER_VERSION,
     runtime: "cloudflare-workers",
-    capabilities: ["search", "search_subtitles", "agent", "account", "rating", "apply"],
+    capabilities: [
+      "search", "search_subtitles", "agent", "account", "rating", "apply",
+      ...(emailLoginEnabled(env) ? ["email_login"] : []),
+    ],
     oauth_providers: oauthProviders(env).map((item) => item.id),
     courses: courseRow?.courses ?? 0,
     subtitle_segments: subtitleRow?.subtitles ?? 0,

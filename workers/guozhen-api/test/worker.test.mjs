@@ -1,16 +1,26 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 
 import worker from "../src/index.js";
 
 /** 拦截 Worker 对 Turso / OpenRouter / OAuth 的 fetch，并按语句或提示返回预置结果。 */
-function mockTurso(handler, llm = null, oauth = null) {
+function mockTurso(handler, llm = null, oauth = null, mail = null) {
   const original = globalThis.fetch;
   const calls = [];
   const llmCalls = [];
   const oauthCalls = [];
+  const mailCalls = [];
   globalThis.fetch = async (url, init = {}) => {
     const href = String(url);
+    if (mail && (href.includes("api.resend.com") || href.includes("api.brevo.com"))) {
+      mailCalls.push({ url: href, body: JSON.parse(init.body || "{}") });
+      const result = mail(href, init) || {};
+      return new Response(JSON.stringify(result.body ?? { id: "mail-1" }), {
+        status: result.status ?? 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     if (oauth && (href.includes("github.com") || href.includes("googleapis.com"))) {
       oauthCalls.push({ url: href, body: String(init.body || "") });
       const result = oauth(href, init) || {};
@@ -51,6 +61,7 @@ function mockTurso(handler, llm = null, oauth = null) {
     calls,
     llmCalls,
     oauthCalls,
+    mailCalls,
     restore() { globalThis.fetch = original; },
   };
 }
@@ -597,17 +608,17 @@ test("auth providers endpoint lists configured logins without touching Turso", a
     const response = await worker.fetch(
       new Request("https://guozhen.test/api/auth/providers"), oauthEnv(), {});
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { providers: ["github"] });
+    assert.deepEqual(await response.json(), { providers: ["github"], email: false });
     assert.equal(mock.calls.length, 0);
 
     const withGoogle = { ...oauthEnv(), GOOGLE_OAUTH_CLIENT_ID: "g-id", GOOGLE_OAUTH_CLIENT_SECRET: "g-secret" };
     const both = await worker.fetch(
       new Request("https://guozhen.test/api/auth/providers"), withGoogle, {});
-    assert.deepEqual(await both.json(), { providers: ["github", "google"] });
+    assert.deepEqual(await both.json(), { providers: ["github", "google"], email: false });
 
     const empty = await worker.fetch(
       new Request("https://guozhen.test/api/auth/providers"), env(), {});
-    assert.deepEqual(await empty.json(), { providers: [] });
+    assert.deepEqual(await empty.json(), { providers: [], email: false });
   } finally {
     mock.restore();
   }
@@ -622,3 +633,171 @@ test("auth providers endpoint rejects non-GET", async () => {
   assert.equal(response.status, 405);
 });
 
+
+
+// ── 邮箱验证码登录 ───────────────────────────────────────────────────────
+
+function emailEnv() {
+  return { ...env(), EMAIL_API_KEY: "mail-key", EMAIL_FROM: "login@guozhen.test" };
+}
+
+function sha256(text) {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+function post(path, body) {
+  return new Request(`https://guozhen.test${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": `ip-${Math.random()}` },
+    body: JSON.stringify(body),
+  });
+}
+
+function storedStatements(mock) {
+  return mock.calls.flatMap((call) => call.body.requests).filter((item) => item.type === "execute");
+}
+
+test("email login sends a code and stores only its hash", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("SELECT created_at FROM login_codes")) return [];
+    return [];
+  }, null, null, () => ({ status: 200 }));
+  try {
+    const response = await worker.fetch(post("/api/auth/email/start", { email: " User@Example.COM " }), emailEnv(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.resend_after, 60);
+
+    assert.equal(mock.mailCalls.length, 1);
+    assert.equal(mock.mailCalls[0].body.to[0], "user@example.com");
+    const code = (mock.mailCalls[0].body.text.match(/(\d{6})/) || [])[1];
+    assert.match(code, /^\d{6}$/);
+
+    const insert = storedStatements(mock).find((item) => item.stmt.sql.includes("INSERT INTO login_codes"));
+    assert.equal(insert.stmt.args[0].value, "user@example.com");
+    assert.equal(insert.stmt.args[1].value, sha256(`:user@example.com:${code}`));
+    assert.ok(insert.stmt.args[1].value.length === 64);
+    assert.notEqual(insert.stmt.args[1].value, code);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("email login is unavailable until the mail service is configured", async () => {
+  const start = await worker.fetch(post("/api/auth/email/start", { email: "a@b.com" }), env(), {});
+  assert.equal(start.status, 503);
+  assert.match((await start.json()).hint, /EMAIL_API_KEY/);
+
+  const verify = await worker.fetch(post("/api/auth/email/verify", { email: "a@b.com", code: "123456" }), env(), {});
+  assert.equal(verify.status, 503);
+});
+
+test("email login refuses to send again within the cooldown window", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("SELECT created_at FROM login_codes")) {
+      return [{ created_at: new Date().toISOString() }];
+    }
+    return [];
+  }, null, null, () => ({ status: 200 }));
+  try {
+    const response = await worker.fetch(post("/api/auth/email/start", { email: "a@b.com" }), emailEnv(), {});
+    assert.equal(response.status, 429);
+    assert.equal(mock.mailCalls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("email login rejects malformed addresses before touching the database", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(post("/api/auth/email/start", { email: "not-an-email" }), emailEnv(), {});
+    assert.equal(response.status, 400);
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("email verify signs the user in and consumes the code", async () => {
+  const hash = sha256(":user@example.com:123456");
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("FROM login_codes")) {
+      return [{ id: 1, code_hash: hash, expires_at: new Date(Date.now() + 60_000).toISOString(), attempts: 0 }];
+    }
+    if (stmt.sql.includes("ORDER BY id DESC")) return [{ id: 11 }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(
+      post("/api/auth/email/verify", { email: "User@Example.com", code: "123456" }), emailEnv(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.user.email, "user@example.com");
+
+    const cookies = response.headers.getSetCookie();
+    assert.equal(cookies.length, 1);
+    assert.match(cookies[0], /^__Host-guozhen_session=/);
+
+    const sql = storedStatements(mock).map((item) => item.stmt.sql);
+    assert.ok(sql.some((text) => text.includes("INSERT INTO users")));
+    assert.ok(sql.some((text) => text.includes("UPDATE login_codes SET consumed_at")));
+    assert.ok(sql.some((text) => text.includes("INSERT INTO user_sessions")));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("email verify counts a wrong code as a failed attempt", async () => {
+  const hash = sha256(":user@example.com:999999");
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("FROM login_codes")) {
+      return [{ id: 1, code_hash: hash, expires_at: new Date(Date.now() + 60_000).toISOString(), attempts: 1 }];
+    }
+    return [];
+  });
+  try {
+    const response = await worker.fetch(
+      post("/api/auth/email/verify", { email: "user@example.com", code: "123456" }), emailEnv(), {});
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /验证码不正确/);
+
+    const update = storedStatements(mock).find((item) => item.stmt.sql.includes("attempts=attempts+1"));
+    assert.equal(update.stmt.args[0].value, "1");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("email verify rejects an expired code and burns it", async () => {
+  const hash = sha256(":user@example.com:123456");
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("FROM login_codes")) {
+      return [{ id: 7, code_hash: hash, expires_at: new Date(Date.now() - 1000).toISOString(), attempts: 0 }];
+    }
+    return [];
+  });
+  try {
+    const response = await worker.fetch(
+      post("/api/auth/email/verify", { email: "user@example.com", code: "123456" }), emailEnv(), {});
+    assert.equal(response.status, 400);
+    const update = storedStatements(mock).find((item) => item.stmt.sql.includes("UPDATE login_codes SET consumed_at"));
+    assert.equal(update.stmt.args[1].value, "7");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("email verify rejects a malformed code without a query", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(
+      post("/api/auth/email/verify", { email: "user@example.com", code: "12ab" }), emailEnv(), {});
+    assert.equal(response.status, 400);
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
