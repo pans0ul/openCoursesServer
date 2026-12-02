@@ -298,3 +298,6 @@
   源站没有 `/api/auth/providers`，继续显示邮箱密码表单。
 - **测试**：Worker 35 个（新增邮箱验证码 8 个），Python 117 个全通过；
   真实 Turso 上验证了 `login_codes` 的建表、写入、attempts 自增与清理。
+- **上线配置**：Resend，发件人 `login@mail-openEduServer.kamaday.me`；
+  实测向 163 邮箱发信被正常接收（未拒收），60 秒冷却返回 429。
+  同一邮箱若已有 GitHub/Google 账号，验证码登录会直接登录到那个账号，不会新建重复用户。
