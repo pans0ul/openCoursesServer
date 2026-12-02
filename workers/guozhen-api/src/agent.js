@@ -18,38 +18,10 @@ const SPLIT_RE = /[\s,，。；;：:!！?？、/\\|()（）\[\]【】《》<>"'�
 
 const agentBuckets = new Map();
 
-export async function handleAgent(request, env) {
-  const limited = rateLimited(request.headers.get("CF-Connecting-IP") || "");
-  if (limited) return json({ error: "提问太频繁，请稍后再试" }, 429);
-
-  let data;
-  try {
-    data = await request.json();
-  } catch {
-    return json({ error: "invalid JSON" }, 400);
-  }
-  const message = (data?.message || "").trim();
-  if (!message) return json({ error: "message 不能为空" }, 400);
-  if (message.length > 1000) return json({ error: "问题太长了，请控制在 1000 字以内" }, 400);
-
-  const history = decodeHistory(data?.conversation_id);
-  const conversationId = () => encodeHistory(history);
-
-  if (!isCourseRelated(message)) {
-    return json({
-      reply: AGENT_TERMS.courseOnlyReply,
-      provider: "restricted",
-      conversation_id: conversationId(),
-      courses: [],
-      subtitles: [],
-    });
-  }
-
-  const [courses, subtitles] = await Promise.all([
-    searchAgentCoursesWithFallback(env, message, 5),
-    searchAgentSubtitles(env, message, 5).catch(() => []),
-  ]);
-
+/**
+ * 组装检索上下文并调用模型；REST /api/agent、MCP ask_course_agent、A2A 共用。
+ */
+async function generateReply(env, message, courses, subtitles, history = []) {
   const contextLines = [];
   for (const course of courses.slice(0, 3)) {
     contextLines.push(`课程：${course.title}（${course.platform}）`);
@@ -82,6 +54,60 @@ export async function handleAgent(request, env) {
     }
   }
   if (!reply.trim()) reply = "抱歉，我这次没有生成回答，请换个问法再试一次。";
+  return { provider, reply };
+}
+
+/** 无历史的一问一答，返回原始行供调用方裁剪字段。 */
+export async function answerCourseQuestion(env, message) {
+  if (!isCourseRelated(message)) {
+    return {
+      reply: AGENT_TERMS.courseOnlyReply,
+      provider: "restricted",
+      courses: [],
+      subtitles: [],
+    };
+  }
+  const [courses, subtitles] = await Promise.all([
+    searchAgentCoursesWithFallback(env, message, 5),
+    searchAgentSubtitles(env, message, 5).catch(() => []),
+  ]);
+  const { provider, reply } = await generateReply(env, message, courses, subtitles);
+  return { reply, provider, courses, subtitles };
+}
+
+export async function handleAgent(request, env) {
+  const limited = rateLimited(request.headers.get("CF-Connecting-IP") || "");
+  if (limited) return json({ error: "提问太频繁，请稍后再试" }, 429);
+
+  let data;
+  try {
+    data = await request.json();
+  } catch {
+    return json({ error: "invalid JSON" }, 400);
+  }
+  const message = (data?.message || "").trim();
+  if (!message) return json({ error: "message 不能为空" }, 400);
+  if (message.length > 1000) return json({ error: "问题太长了，请控制在 1000 字以内" }, 400);
+
+  const history = decodeHistory(data?.conversation_id);
+  const conversationId = () => encodeHistory(history);
+
+  if (!isCourseRelated(message)) {
+    return json({
+      reply: AGENT_TERMS.courseOnlyReply,
+      provider: "restricted",
+      conversation_id: conversationId(),
+      courses: [],
+      subtitles: [],
+    });
+  }
+
+  const [courses, subtitles] = await Promise.all([
+    searchAgentCoursesWithFallback(env, message, 5),
+    searchAgentSubtitles(env, message, 5).catch(() => []),
+  ]);
+
+  const { provider, reply } = await generateReply(env, message, courses, subtitles, history);
 
   const terms = subjectTerms(message);
   const keywords = (terms.length ? terms : agentQueryTerms(message)).slice(0, 3);

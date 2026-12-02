@@ -224,10 +224,10 @@ test("unknown api routes return a migration hint", async () => {
 });
 
 test("unmigrated write routes still answer 501", async () => {
-  const response = await worker.fetch(new Request("https://guozhen.test/api/account/keys/k1/mcp", {
+  const response = await worker.fetch(new Request("https://guozhen.test/api/admin/applications/1", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ capabilities: [] }),
+    body: JSON.stringify({ status: "approved" }),
   }), env(), {});
   assert.equal(response.status, 501);
   assert.match((await response.json()).hint, /MCP/);
@@ -511,7 +511,7 @@ test("account requires a session and returns the profile when signed in", async 
     assert.equal(body.keys[0].prefix, "gzs_abcd1234");
     assert.equal(body.keys[0].used_this_month, 7);
     assert.deepEqual(body.keys[0].mcp_capabilities, []);
-    assert.deepEqual(body.capabilities, ["profile", "rating", "apply", "api_keys", "usage"]);
+    assert.deepEqual(body.capabilities, ["profile", "rating", "apply", "api_keys", "usage", "mcp"]);
   } finally {
     mock.restore();
   }
@@ -944,7 +944,7 @@ test("usage stats aggregate by kind, capability and day", async () => {
     assert.deepEqual(body.totals, { api_calls: 5, mcp_calls: 2, protocol_calls: 0, all_calls: 7 });
     assert.deepEqual(body.by_capability, [{ kind: "api", capability: "/api/search", calls: 5 }]);
     assert.deepEqual(body.daily, [{ day: "2026-12-01", api_calls: 5, mcp_calls: 2, protocol_calls: 1 }]);
-    assert.equal(body.mcp_tool_count, 0);
+    assert.equal(body.mcp_tool_count, 8);
   } finally {
     mock.restore();
   }
@@ -991,7 +991,8 @@ test("a bearer key is validated, counted and recorded on public api calls", asyn
     const insert = sql.find((item) => item.sql.includes("INSERT INTO usage_events"));
     assert.equal(insert.args[0].value, "7");
     assert.equal(insert.args[1].value, "k1");
-    assert.equal(insert.args[2].value, "/api/search");
+    assert.equal(insert.args[2].value, "api");
+    assert.equal(insert.args[3].value, "/api/search");
   } finally {
     mock.restore();
   }
@@ -1027,6 +1028,388 @@ test("a key over the monthly account quota is refused", async () => {
     assert.equal(response.status, 429);
     assert.match((await response.json()).error, /额度已用完/);
     assert.ok(!storedStatements(mock).some((item) => item.stmt.sql.includes("INSERT INTO usage_events")));
+  } finally {
+    mock.restore();
+  }
+});
+
+// ── MCP / A2A ───────────────────────────────────────────────────────────
+
+function llmEnv() {
+  return { ...env(), OPENROUTER_API_KEY: "llm-key" };
+}
+
+function mcpRequest(body, headers = {}) {
+  return new Request("https://guozhen.test/ai-mcp/streamable/mcp", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+function a2aRequest(body, headers = {}) {
+  return new Request("https://guozhen.test/a2a", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+function keyRow(extra = {}) {
+  return {
+    id: "k1", user_id: 7, used_this_month: 0, quota_monthly: 1000, qps: 2,
+    reset_at: "2099-01-01T00:00:00.000Z",
+    mcp_capabilities: JSON.stringify(["search_courses"]),
+    ...extra,
+  };
+}
+
+function mcpMock(capabilities = ["search_courses"], handler = () => []) {
+  return mockTurso((stmt) => {
+    if (stmt.sql.includes("WHERE secret_hash=?")) {
+      return [keyRow({ mcp_capabilities: JSON.stringify(capabilities) })];
+    }
+    if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 0 }];
+    return handler(stmt);
+  });
+}
+
+test("mcp initialize returns the protocol version and records a protocol event", async () => {
+  const mock = mcpMock();
+  try {
+    const response = await worker.fetch(mcpRequest({
+      jsonrpc: "2.0", id: 1, method: "initialize",
+      params: { protocolVersion: "2024-11-05" },
+    }, { "x-api-key": "gzs_valid" }), env(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.result.protocolVersion, "2024-11-05");
+    assert.equal(body.result.serverInfo.name, "guozhen-mcp");
+    assert.equal(body.result.capabilities.tools.listChanged, false);
+
+    const insert = storedStatements(mock).find((item) => item.stmt.sql.includes("INSERT INTO usage_events"));
+    assert.equal(insert.stmt.args[2].value, "mcp_protocol");
+    assert.equal(insert.stmt.args[3].value, "initialize");
+    assert.ok(!storedStatements(mock).some((item) => item.stmt.sql.includes("used_this_month=used_this_month+1")));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("mcp rejects requests without a key", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(mcpRequest({ jsonrpc: "2.0", id: 1, method: "ping" }), env(), {});
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).error.code, -32001);
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("mcp tools/list only exposes enabled capabilities", async () => {
+  const mock = mcpMock(["search_courses", "get_taxonomy"]);
+  try {
+    const response = await worker.fetch(mcpRequest({
+      jsonrpc: "2.0", id: 2, method: "tools/list",
+    }, { "x-api-key": "gzs_valid" }), env(), {});
+    const body = await response.json();
+    assert.deepEqual(body.result.tools.map((tool) => tool.name), ["search_courses", "get_taxonomy"]);
+    const insert = storedStatements(mock).find((item) => item.stmt.sql.includes("INSERT INTO usage_events"));
+    assert.equal(insert.stmt.args[3].value, "tools/list");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("mcp notifications return 202 without touching tool logic", async () => {
+  const mock = mcpMock();
+  try {
+    const response = await worker.fetch(mcpRequest({
+      jsonrpc: "2.0", method: "notifications/initialized",
+    }, { "x-api-key": "gzs_valid" }), env(), {});
+    assert.equal(response.status, 202);
+    const insert = storedStatements(mock).find((item) => item.stmt.sql.includes("INSERT INTO usage_events"));
+    assert.equal(insert.stmt.args[3].value, "notifications/initialized");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("mcp refuses a tool that the key did not enable", async () => {
+  const mock = mcpMock(["search_courses"]);
+  try {
+    const response = await worker.fetch(mcpRequest({
+      jsonrpc: "2.0", id: 3, method: "tools/call",
+      params: { name: "get_coverage", arguments: {} },
+    }, { "x-api-key": "gzs_valid" }), env(), {});
+    assert.equal(response.status, 403);
+    assert.match((await response.json()).error.message, /not enabled/);
+    assert.ok(!storedStatements(mock).some((item) => item.stmt.sql.includes("used_this_month=used_this_month+1")));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("mcp rejects unknown tools with -32602", async () => {
+  const mock = mcpMock(["search_courses"]);
+  try {
+    const response = await worker.fetch(mcpRequest({
+      jsonrpc: "2.0", id: 4, method: "tools/call",
+      params: { name: "nope", arguments: {} },
+    }, { "x-api-key": "gzs_valid" }), env(), {});
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error.code, -32602);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("mcp tools/call returns structured content and charges one call", async () => {
+  const mock = mcpMock(["search_courses"], (stmt) => {
+    if (stmt.sql.startsWith("SELECT DISTINCT c.*")) {
+      return [{
+        id: "c1", title: "线性代数", platform: "bilibili", url: "https://b23.tv/x",
+        teacher: "张老师", institution: "某大学", category: "数学与统计",
+        subcategory: "线性代数", course_type: "公开课", rating_value: 4.5,
+        rating_scale: 5, cover_url: "",
+      }];
+    }
+    return [];
+  });
+  try {
+    const response = await worker.fetch(mcpRequest({
+      jsonrpc: "2.0", id: 5, method: "tools/call",
+      params: { name: "search_courses", arguments: { query: "线性代数", limit: 5 } },
+    }, { "x-api-key": "gzs_valid" }), env(), {});
+    const body = await response.json();
+    assert.equal(body.result.isError, false);
+    assert.equal(body.result.structuredContent.count, 1);
+    assert.equal(body.result.structuredContent.courses[0].title, "线性代数");
+    assert.equal(JSON.parse(body.result.content[0].text).count, 1);
+
+    const statements = storedStatements(mock).map((item) => item.stmt);
+    const update = statements.find((item) => item.sql.includes("used_this_month=used_this_month+1"));
+    assert.equal(update.args[0].value, "k1");
+    const insert = statements.find((item) => item.sql.includes("INSERT INTO usage_events"));
+    assert.equal(insert.args[2].value, "mcp");
+    assert.equal(insert.args[3].value, "search_courses");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("mcp subtitle search below three characters returns a tool error", async () => {
+  const mock = mcpMock(["search_subtitles"]);
+  try {
+    const response = await worker.fetch(mcpRequest({
+      jsonrpc: "2.0", id: 6, method: "tools/call",
+      params: { name: "search_subtitles", arguments: { query: "线代" } },
+    }, { "x-api-key": "gzs_valid" }), env(), {});
+    const body = await response.json();
+    assert.equal(body.result.isError, true);
+    assert.match(body.result.content[0].text, /至少需要 3 个字符/);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("mcp supports a JSON-RPC batch", async () => {
+  const mock = mcpMock(["search_courses"]);
+  try {
+    const response = await worker.fetch(mcpRequest([
+      { jsonrpc: "2.0", id: 1, method: "ping" },
+      { jsonrpc: "2.0", method: "notifications/initialized" },
+      { jsonrpc: "2.0", id: 2, method: "tools/list" },
+    ], { "x-api-key": "gzs_valid" }), env(), {});
+    const body = await response.json();
+    assert.equal(Array.isArray(body), true);
+    assert.deepEqual(body.map((item) => item.id), [1, 2]);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("mcp GET is rejected and DELETE closes without error", async () => {
+  const getResponse = await worker.fetch(
+    new Request("https://guozhen.test/ai-mcp/streamable/mcp"), env(), {});
+  assert.equal(getResponse.status, 405);
+
+  const deleteResponse = await worker.fetch(new Request("https://guozhen.test/ai-mcp/streamable/mcp", {
+    method: "DELETE", headers: { "x-api-key": "gzs_valid" },
+  }), env(), {});
+  assert.equal(deleteResponse.status, 204);
+});
+
+test("a2a agent card is public and lists all MCP skills", async () => {
+  const response = await worker.fetch(
+    new Request("https://guozhen.test/.well-known/agent.json"), env(), {});
+  assert.equal(response.status, 200);
+  const card = await response.json();
+  assert.equal(card.url, "https://guozhen.test/a2a");
+  assert.equal(card.skills.length, 8);
+  assert.equal(card.skills[0].id, "search_courses");
+});
+
+test("a2a requires x-api-key", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(a2aRequest({
+      jsonrpc: "2.0", id: 1, method: "message/send",
+      params: { message: { parts: [{ kind: "text", text: "推荐线性代数" }] } },
+    }), env(), {});
+    assert.equal(response.status, 401);
+    assert.match((await response.json()).message, /x-api-key/);
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a2a message/send answers course questions and records usage", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("WHERE secret_hash=?")) return [keyRow()];
+    if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 0 }];
+    if (stmt.sql.includes("c.title LIKE")) {
+      return [{
+        id: "c1", title: "线性代数", platform: "bilibili", url: "https://b23.tv/x",
+        cover_url: "", teacher: "张老师", institution: "某大学", category: "数学与统计",
+        subcategory: "线性代数", tags: "线代", summary: "入门",
+      }];
+    }
+    if (stmt.sql.includes("FROM subtitle_search f")) return [];
+    return [];
+  }, () => ({ content: "推荐这门线性代数入门课。" }));
+  try {
+    const response = await worker.fetch(a2aRequest({
+      jsonrpc: "2.0", id: 9, method: "message/send",
+      params: {
+        message: {
+          messageId: "m1", contextId: "ctx1",
+          parts: [{ kind: "text", text: "推荐一门线性代数入门课" }],
+        },
+      },
+    }, { "x-api-key": "gzs_valid" }), llmEnv(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.result.kind, "task");
+    assert.equal(body.result.status.state, "completed");
+    assert.equal(body.result.artifacts[0].parts[0].text, "推荐这门线性代数入门课。");
+    assert.equal(body.result.artifacts[0].parts[1].kind, "data");
+    assert.equal(body.result.artifacts[0].parts[1].data.courses[0].title, "线性代数");
+
+    const statements = storedStatements(mock).map((item) => item.stmt);
+    const insert = statements.find((item) => item.sql.includes("INSERT INTO usage_events"));
+    assert.equal(insert.args[2].value, "api");
+    assert.equal(insert.args[3].value, "/a2a");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a2a legacy tasks/send endpoint returns a task", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("WHERE secret_hash=?")) return [keyRow()];
+    if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 0 }];
+    if (stmt.sql.includes("c.title LIKE")) return [];
+    if (stmt.sql.includes("FROM subtitle_search f")) return [];
+    return [];
+  }, () => ({ content: "这是课程相关回答。" }));
+  try {
+    const request = new Request("https://guozhen.test/a2a/tasks/send", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-api-key": "gzs_valid" },
+      body: JSON.stringify({ id: "t1", sessionId: "s1", message: { parts: [{ type: "text", text: "公开课怎么选" }] } }),
+    });
+    const response = await worker.fetch(request, llmEnv(), {});
+    const body = await response.json();
+    assert.equal(body.id, "t1");
+    assert.equal(body.status.state, "completed");
+    assert.equal(body.artifacts[0].parts[0].text, "这是课程相关回答。");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a2a rejects an unknown JSON-RPC method", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("WHERE secret_hash=?")) return [keyRow({ id: "k-a2a-method" })];
+    if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 0 }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(a2aRequest({
+      jsonrpc: "2.0", id: 10, method: "tasks/get", params: {},
+    }, { "x-api-key": "gzs_valid" }), env(), {});
+    assert.equal(response.status, 404);
+    assert.equal((await response.json()).error.code, -32601);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("account can set the MCP capabilities of a key", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = signedUser(stmt);
+    if (user) return user;
+    if (stmt.sql.includes("SELECT id FROM user_api_keys WHERE id=?")) return [{ id: "k1" }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(postAs("/api/account/keys/k1/mcp", {
+      capabilities: ["search_courses", "search_courses", "get_taxonomy"],
+    }), env(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.mcp_capabilities, ["search_courses", "get_taxonomy"]);
+
+    const update = storedStatements(mock).find((item) => item.stmt.sql.includes("SET mcp_capabilities=?"));
+    assert.equal(update.stmt.args[0].value, JSON.stringify(["search_courses", "get_taxonomy"]));
+    assert.equal(update.stmt.args[1].value, "k1");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("account rejects unknown MCP capabilities and revoked keys", async () => {
+  const mock = mockTurso((stmt) => signedUser(stmt) || []);
+  try {
+    const bad = await worker.fetch(postAs("/api/account/keys/k1/mcp", {
+      capabilities: ["nope"],
+    }), env(), {});
+    assert.equal(bad.status, 400);
+    assert.match((await bad.json()).error, /未知的 MCP 能力/);
+
+    const missing = await worker.fetch(postAs("/api/account/keys/missing/mcp", {
+      capabilities: ["search_courses"],
+    }), env(), {});
+    assert.equal(missing.status, 404);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("mcp get_course merges the subtitle counts from the second query", async () => {
+  const mock = mcpMock(["get_course"], (stmt) => {
+    if (stmt.sql.startsWith("SELECT * FROM courses WHERE id=?")) {
+      return [{ id: "c1", title: "线性代数", platform: "bilibili", url: "https://b23.tv/x", access_type: "free" }];
+    }
+    if (stmt.sql.includes("FROM subtitles WHERE course_id=?")) {
+      return [{ total: 120, asr_total: 20 }];
+    }
+    return [];
+  });
+  try {
+    const response = await worker.fetch(mcpRequest({
+      jsonrpc: "2.0", id: 7, method: "tools/call",
+      params: { name: "get_course", arguments: { course_id: "c1" } },
+    }, { "x-api-key": "gzs_valid" }), env(), {});
+    const result = (await response.json()).result.structuredContent;
+    assert.equal(result.found, true);
+    assert.equal(result.course.title, "线性代数");
+    assert.equal(result.course.subtitle_segment_count, 120);
+    assert.equal(result.course.asr_segment_count, 20);
   } finally {
     mock.restore();
   }

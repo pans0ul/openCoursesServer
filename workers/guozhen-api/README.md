@@ -22,12 +22,17 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 | `GET /api/account` | 当前用户、额度与 API Key 列表 |
 | `POST /api/account/keys` | 创建 API Key（`name`），返回一次性明文 |
 | `POST /api/account/keys/<id>/revoke` | 撤销 API Key（需登录，仅限本人） |
+| `POST /api/account/keys/<id>/mcp` | 设置该 Key 可用的 MCP 能力 |
 | `GET /api/account/usage` | 近 N 天调用统计（`days`，1–90，默认 30） |
+| `POST /ai-mcp/streamable/mcp` | MCP Streamable HTTP（JSON-RPC 2.0，`x-api-key`） |
+| `GET /.well-known/agent.json` · `agent-card.json` | A2A Agent 名片（公开） |
+| `POST /a2a` | A2A JSON-RPC `message/send`（`x-api-key`） |
+| `POST /a2a/tasks/send` | 旧版 A2A Task 端点（`x-api-key`） |
 | `POST /api/courses/<id>/rating` | 站内评分 1–5（需登录） |
 | `POST /api/apply` | 接入申请，写入 `access_applications` |
 | 其他路径 | 静态页面（`index.html`、`app.js`、`logos/` 等） |
 
-未迁移：MCP/A2A、申请审核后台。这些仍由 `scripts/server.py` 处理
+未迁移：申请审核后台，仍由 `scripts/server.py` 处理
 （见 `doc/turso.md` 的迁移边界）。
 
 ### 登录设计
@@ -40,6 +45,19 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
   库里只存 `SHA-256(pepper:email:code)`，用后即标记 `consumed_at`。
 - 多个 `Set-Cookie` 必须逐条 append；逗号拼进一个头会被浏览器整条丢弃（登录后又回登录页）。
 - 第三方身份存 `oauth_identities(provider, subject, user_id, ...)`。
+
+### MCP 与 A2A
+
+- MCP 采用**无状态** Streamable HTTP：不签发 `Mcp-Session-Id`，每个请求都校验
+  `x-api-key`；客户端即使带上旧 session 头也会被忽略。
+- 8 个工具与源站一致：`search_courses` / `search_subtitles` / `get_course` /
+  `get_taxonomy` / `get_coverage` / `list_platforms` / `recommend_courses` /
+  `ask_course_agent`，且需在账户页为 Key 单独开通。
+- 计费：`initialize` / `tools/list` / 通知记 `mcp_protocol`；`tools/call` 扣 1 次额度并记 `mcp`。
+- 字幕检索要求 ≥3 个字符：边缘版只有 trigram 索引，1–2 字会退化成 159 万行扫描，
+  因此直接返回工具错误（源站会走 `instr`）。
+- A2A 只支持 `streaming: false` 的即时任务；`POST /a2a` 与 `/a2a/tasks/send` 都需要
+  `x-api-key`，调用计入 `api` 用量。
 
 ### API Key 与额度
 
@@ -56,9 +74,9 @@ https://guozhen-api.pans0ul.workers.dev
 ```
 
 `/api/health` 的 `capabilities` 为 `search` / `search_subtitles` / `agent` /
-`account` / `rating` / `apply` / `api_keys` / `usage`（配置邮箱后多一个
-`email_login`），`oauth_providers` 列出已配置的第三方登录方式。
-MCP、A2A 与申请审核仍由 `scripts/server.py` 提供。
+`account` / `rating` / `apply` / `api_keys` / `usage` / `mcp` / `a2a`
+（配置邮箱后多一个 `email_login`），`oauth_providers` 列出已配置的第三方登录方式。
+只有申请审核仍由 `scripts/server.py` 提供。
 
 ## 本地开发
 

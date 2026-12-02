@@ -13,15 +13,17 @@
  *   OPENROUTER_MODEL / OPENROUTER_PROVIDER / OPENROUTER_REASONING
  */
 
-import { handleAccount, handleApply, handleLogout, handleRating } from "./account.js";
+import { handleAccount, handleApply, handleKeyMcp, handleLogout, handleRating } from "./account.js";
+import { agentCard, handleA2ARpc, handleA2ATasksSend } from "./a2a.js";
 import { emailLoginEnabled, handleEmailStart, handleEmailVerify } from "./emailauth.js";
 import { handleAgent } from "./agent.js";
 import { enforceApiKey, handleCreateKey, handleRevokeKey, handleUsage } from "./keys.js";
+import { handleMcp } from "./mcp.js";
 import { handleOAuthCallback, handleOAuthStart, oauthProviders } from "./oauth.js";
 import { corsHeaders, ftsQuery, json, parseLimit, timestamp } from "./shared.js";
 import { turso } from "./turso.js";
+import { SERVER_VERSION } from "./version.js";
 
-const SERVER_VERSION = "1.9.0";
 const PROJECT = "GuozhenServer";
 const SEARCH_RATE_LIMIT = 120;
 const OAUTH_PROVIDER_IDS = ["github", "google"];
@@ -43,11 +45,15 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path.startsWith("/api/")) {
+    const isApi = path.startsWith("/api/");
+    const isProtocol = path === "/ai-mcp/streamable/mcp"
+      || path === "/a2a" || path === "/a2a/tasks/send"
+      || path === "/.well-known/agent.json" || path === "/.well-known/agent-card.json";
+    if (isApi || isProtocol) {
       if (request.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: corsHeaders() });
       }
-      return routeApi(request, env, url, path);
+      return isApi ? routeApi(request, env, url, path) : routeProtocol(request, env, path);
     }
 
     if (STATIC_REWRITES[path]) {
@@ -58,6 +64,36 @@ export default {
     return env.ASSETS.fetch(request);
   },
 };
+
+function routeProtocol(request, env, path) {
+  const method = request.method;
+
+  if (path === "/ai-mcp/streamable/mcp") {
+    if (method === "POST") return handleMcp(request, env);
+    if (method === "DELETE") {
+      return new Response(null, {
+        status: 204,
+        headers: { ...corsHeaders(), "Access-Control-Expose-Headers": "Mcp-Session-Id" },
+      });
+    }
+    return json({ error: "该端点只支持 POST（Streamable HTTP）" }, 405);
+  }
+
+  if (path === "/a2a") {
+    if (method !== "POST") return json({ error: "该端点只支持 POST" }, 405);
+    return handleA2ARpc(request, env);
+  }
+
+  if (path === "/a2a/tasks/send") {
+    if (method !== "POST") return json({ error: "该端点只支持 POST" }, 405);
+    return handleA2ATasksSend(request, env);
+  }
+
+  if (method !== "GET" && method !== "HEAD") {
+    return json({ error: "该接口只支持 GET" }, 405);
+  }
+  return json(agentCard(request));
+}
 
 async function routeApi(request, env, url, path) {
   const method = request.method;
@@ -124,6 +160,12 @@ async function routeApi(request, env, url, path) {
     return handleRevokeKey(request, env, decodeURIComponent(revokeMatch[1]));
   }
 
+  const mcpCapsMatch = path.match(/^\/api\/account\/keys\/([^/]+)\/mcp$/);
+  if (mcpCapsMatch) {
+    if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
+    return handleKeyMcp(request, env, decodeURIComponent(mcpCapsMatch[1]));
+  }
+
   if (path === "/api/apply") {
     if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
     return handleApply(request, env);
@@ -173,7 +215,7 @@ async function health(env) {
     runtime: "cloudflare-workers",
     capabilities: [
       "search", "search_subtitles", "agent", "account", "rating", "apply",
-      "api_keys", "usage",
+      "api_keys", "usage", "mcp", "a2a",
       ...(emailLoginEnabled(env) ? ["email_login"] : []),
     ],
     oauth_providers: oauthProviders(env).map((item) => item.id),

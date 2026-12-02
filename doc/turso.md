@@ -213,18 +213,19 @@ trigram 已实测可用：
 
 已在 Worker 实现：`/api/health`、`/api/search`、`/api/search_subtitles`、
 `/api/agent`、OAuth 登录（GitHub / Google）、邮箱验证码、`/api/account`、
-API Key 创建 / 撤销、使用统计 `/api/account/usage`、站内评分、`/api/apply`。
+API Key 创建 / 撤销 / MCP 能力开通、使用统计 `/api/account/usage`、站内评分、
+`/api/apply`、MCP `/ai-mcp/streamable/mcp`、A2A `/a2a` 与 Agent 名片。
 
-仍由 `scripts/server.py` 提供，Worker 对 GET 返回 404、对 POST 返回 501 + `hint`：
+仍由 `scripts/server.py` 提供：
 
-- MCP 能力开通 `/api/account/keys/<id>/mcp`
 - 申请审核 `/api/admin/applications`
-- MCP `/ai-mcp/streamable/mcp`、A2A `/.well-known/agent.json`
 
-原因：MCP Streamable HTTP 需要长连接与状态存储；申请审核需要邮件通知
-（Worker 不能直接发 SMTP）。API Key 本身不依赖 PBKDF2，边缘版用 Web Crypto
-的 SHA-256 即可，所以这一组先迁移了。代 Key 调用公开接口时，Worker 会校验
-QPS 与账户额度，并把明细写入 `usage_events`。
+原因：申请审核需要邮件通知（Worker 不能直接发 SMTP），且目前没有管理后台页面。
+MCP 采用无状态 Streamable HTTP（不签发 session），每个请求独立用 `x-api-key`
+鉴权，因此不再需要长连接状态存储；A2A 同样只支持非流式任务。
+
+字幕检索在边缘版要求 ≥3 个字符：只有 trigram 索引，1–2 字会退化为 159 万行扫描，
+直接返回工具错误，避免打光 Turso 免费额度（源站走 `instr` 全表匹配）。
 
 账户为什么能迁移：密码哈希是 PBKDF2-SHA256 310,000 次迭代（本机实测约 174ms），
 远超 Workers 免费档 10ms CPU；改用 OAuth 后服务端只做一次 SHA-256 会话校验，

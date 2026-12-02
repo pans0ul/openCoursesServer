@@ -4,8 +4,9 @@ import { json } from "./shared.js";
 import { currentUser, destroySession, serializeCookie, sessionCookieName } from "./session.js";
 import { turso } from "./turso.js";
 import { nextResetAt } from "./keys.js";
+import { MCP_TOOL_NAMES, parseCapabilities, toolSummaries } from "./mcp-tools.js";
 
-const ACCOUNT_CAPABILITIES = ["profile", "rating", "apply", "api_keys", "usage"];
+const ACCOUNT_CAPABILITIES = ["profile", "rating", "apply", "api_keys", "usage", "mcp"];
 const ACCOUNT_QUOTA = 1000;
 const APPLY_RATE_LIMIT = 5;
 const APPLY_RATE_WINDOW = 3600_000;
@@ -71,7 +72,13 @@ export async function handleAccount(request, env) {
       qps: row.qps,
       mcp_capabilities: parseCapabilities(row.mcp_capabilities),
     })),
-    mcp: { endpoint: "", tools: [] },
+    mcp: {
+      endpoint: `${new URL(request.url).origin}/ai-mcp/streamable/mcp`,
+      protocol: "Streamable HTTP（JSON-RPC 2.0）",
+      timeout_seconds: 60,
+      auth_header: "x-api-key",
+      tools: toolSummaries(),
+    },
     capabilities: ACCOUNT_CAPABILITIES,
   });
 }
@@ -140,6 +147,39 @@ export async function handleRating(request, env, courseId) {
   });
 }
 
+export async function handleKeyMcp(request, env, keyId) {
+  const user = await currentUser(request, env);
+  if (!user) return json({ error: "请先登录" }, 401);
+
+  let data;
+  try {
+    data = await request.json();
+  } catch {
+    return json({ error: "invalid JSON" }, 400);
+  }
+  const capabilities = data?.capabilities;
+  if (!Array.isArray(capabilities) || !capabilities.every((name) => typeof name === "string")) {
+    return json({ error: "capabilities 必须是字符串数组" }, 400);
+  }
+  const unknown = capabilities.filter((name) => !MCP_TOOL_NAMES.has(name));
+  if (unknown.length) {
+    return json({ error: `未知的 MCP 能力：${unknown.join(", ")}` }, 400);
+  }
+  const deduped = [...new Set(capabilities)];
+
+  const [rows] = await turso(env, [{
+    sql: "SELECT id FROM user_api_keys WHERE id=? AND user_id=? AND revoked_at=''",
+    args: [keyId, user.id],
+  }]);
+  if (!rows.length) return json({ error: "API key 不存在或已撤销" }, 404);
+
+  await turso(env, [{
+    sql: "UPDATE user_api_keys SET mcp_capabilities=? WHERE id=? AND user_id=? AND revoked_at=''",
+    args: [JSON.stringify(deduped), keyId, user.id],
+  }]);
+  return json({ ok: true, key_id: keyId, mcp_capabilities: deduped });
+}
+
 export async function handleApply(request, env) {
   if (applyRateLimited(clientIp(request))) {
     return json({ error: "提交太频繁，请稍后再试" }, 429);
@@ -185,16 +225,6 @@ export async function handleApply(request, env) {
     plan: PLANS[plan],
     email: { configured: false, applicant_sent: false },
   });
-}
-
-function parseCapabilities(raw) {
-  if (!raw) return [];
-  try {
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
 }
 
 function applyRateLimited(ip) {

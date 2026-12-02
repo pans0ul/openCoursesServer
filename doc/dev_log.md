@@ -318,3 +318,25 @@
   MCP 尚未迁移时隐藏「MCP 开通状态」列、概览卡片和相关快速开始步骤，避免空弹窗。
 - **测试**：Worker 45 个（新增 10 个覆盖创建/上限/撤销/统计/Key 鉴权/额度），
   Python 117 个全通过。
+
+### MCP 与 A2A 迁移到边缘（1.10.0，2026-12-02）
+
+- **MCP**：新增 `POST /ai-mcp/streamable/mcp`，实现 JSON-RPC 2.0 的
+  `initialize` / `notifications/*` / `ping` / `tools/list` / `tools/call`，支持批量请求。
+  8 个工具与源站一致，工具元数据抽到 `src/mcp-tools.js`，账户页与 A2A 名片共用。
+- **无状态会话**：边缘版不签发 `Mcp-Session-Id`，每个请求独立校验 `x-api-key`；
+  客户端带来的旧 session 头忽略。避免了 Worker 无法共享长连接状态的问题。
+- **鉴权与计费**：MCP 校验 Key 的能力开关、QPS 与账户额度；`initialize` /
+  `tools/list` / 通知记 `mcp_protocol`，`tools/call` 扣 1 次并记 `mcp`。
+- **A2A**：新增公开的 Agent 名片 `/.well-known/agent.json`（兼容 `agent-card.json`），
+  以及需要 `x-api-key` 的 `POST /a2a`（JSON-RPC `message/send`）和旧版
+  `POST /a2a/tasks/send`；返回 `kind=task` 的文本 + 结构化课程数据。
+- **账户**：`capabilities` 增加 `mcp`，`/api/account` 返回 MCP 地址与工具列表；
+  新增 `POST /api/account/keys/<id>/mcp` 管理每个 Key 的能力，未知能力返回 400。
+- **工具实现**：新增 `src/catalog.js`（课程/字幕/覆盖/平台/推荐查询）与
+  `src/taxonomy.js`（由根目录 `taxonomy.py` 生成），Agent 问答复用
+  `answerCourseQuestion()`，与 `/api/agent` 共用检索与模型调用。
+- **有意的差异**：边缘版字幕检索要求 ≥3 个字符（trigram 索引），1–2 字直接返回
+  工具错误，避免 159 万行全表扫描打光 Turso 免费额度。
+- **测试**：Worker 63 个（新增 18 个覆盖 MCP 协议、工具鉴权/计费、A2A 名片与任务、
+  Key 能力管理），Python 117 个全通过。

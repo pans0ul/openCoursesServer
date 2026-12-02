@@ -10,6 +10,7 @@
  */
 
 import { json } from "./shared.js";
+import { MCP_TOOL_DEFINITIONS } from "./mcp-tools.js";
 import { currentUser, randomToken, sha256Hex } from "./session.js";
 import { turso } from "./turso.js";
 
@@ -146,9 +147,69 @@ export async function handleUsage(request, env, url) {
       mcp_calls: Number(row.mcp_calls || 0),
       protocol_calls: Number(row.protocol_calls || 0),
     })),
-    // 边缘版尚未迁移 MCP 工具，这里固定 0，前端不会据此显示能力数量。
-    mcp_tool_count: 0,
+    mcp_tool_count: MCP_TOOL_DEFINITIONS.length,
   });
+}
+
+/**
+ * 校验明文 Key（`gzs_...`），跨月时先清零；无效/已撤销返回 null。
+ * REST、MCP、A2A 三条入口共用。
+ */
+export async function resolveApiKey(env, token) {
+  if (!token || !token.startsWith("gzs_")) return null;
+  const [rows] = await turso(env, [{
+    sql: "SELECT * FROM user_api_keys WHERE secret_hash=? AND revoked_at=''",
+    args: [await sha256Hex(token)],
+  }]);
+  const key = rows[0];
+  if (!key) return null;
+
+  if (Date.parse(key.reset_at) <= Date.now()) {
+    key.reset_at = nextResetAt();
+    key.used_this_month = 0;
+    await turso(env, [{
+      sql: "UPDATE user_api_keys SET used_this_month=0,reset_at=? WHERE id=?",
+      args: [key.reset_at, key.id],
+    }]);
+  }
+  return key;
+}
+
+/** 账户当月已用次数（所有 Key 共享）。 */
+export async function accountUsed(env, userId) {
+  const [rows] = await turso(env, [{
+    sql: "SELECT COALESCE(SUM(used_this_month),0) AS used FROM user_api_keys WHERE user_id=?",
+    args: [userId],
+  }]);
+  return Number(rows[0]?.used || 0);
+}
+
+/** 只记一条 usage_events，不扣额度（协议请求用）。 */
+export function recordUsage(env, key, kind, capability) {
+  return turso(env, [{
+    sql: `INSERT INTO usage_events(user_id,key_id,kind,capability,status,created_at)
+          VALUES(?,?,?,?,'ok',?)`,
+    args: [key.user_id, key.id, kind, capability, new Date().toISOString()],
+  }]);
+}
+
+/** 扣一次额度并记一条 usage_events。 */
+export function chargeUsage(env, key, kind, capability) {
+  return turso(env, [
+    {
+      sql: "UPDATE user_api_keys SET used_this_month=used_this_month+1 WHERE id=?",
+      args: [key.id],
+    },
+    {
+      sql: `INSERT INTO usage_events(user_id,key_id,kind,capability,status,created_at)
+            VALUES(?,?,?,?,'ok',?)`,
+      args: [key.user_id, key.id, kind, capability, new Date().toISOString()],
+    },
+  ]);
+}
+
+export function quotaExhausted(used) {
+  return Number(used || 0) >= QUOTA_MONTHLY;
 }
 
 /**
@@ -159,53 +220,22 @@ export async function enforceApiKey(request, env, route) {
   const header = request.headers.get("Authorization") || "";
   if (!header.toLowerCase().startsWith("bearer ")) return null;
 
-  const token = header.slice(7).trim();
-  if (!token.startsWith("gzs_")) return json({ error: "API key 无效或已撤销" }, 401);
-
-  const [rows] = await turso(env, [{
-    sql: "SELECT * FROM user_api_keys WHERE secret_hash=? AND revoked_at=''",
-    args: [await sha256Hex(token)],
-  }]);
-  const key = rows[0];
+  const key = await resolveApiKey(env, header.slice(7).trim());
   if (!key) return json({ error: "API key 无效或已撤销" }, 401);
-
-  if (Date.parse(key.reset_at) <= Date.now()) {
-    key.reset_at = nextResetAt();
-    key.used_this_month = 0;
-    await turso(env, [{
-      sql: "UPDATE user_api_keys SET used_this_month=0,reset_at=? WHERE id=?",
-      args: [key.reset_at, key.id],
-    }]);
-  }
 
   if (!qpsAllow(key.id, route, key.qps)) {
     return json({ error: "请求过于频繁（超出 QPS 限制）" }, 429);
   }
-
-  const [usageRows] = await turso(env, [{
-    sql: "SELECT COALESCE(SUM(used_this_month),0) AS used FROM user_api_keys WHERE user_id=?",
-    args: [key.user_id],
-  }]);
-  if (Number(usageRows[0]?.used || 0) >= QUOTA_MONTHLY) {
+  if (quotaExhausted(await accountUsed(env, key.user_id))) {
     return json({ error: "本月额度已用完" }, 429);
   }
 
-  await turso(env, [
-    {
-      sql: "UPDATE user_api_keys SET used_this_month=used_this_month+1 WHERE id=?",
-      args: [key.id],
-    },
-    {
-      sql: `INSERT INTO usage_events(user_id,key_id,kind,capability,status,created_at)
-            VALUES(?,?,'api',?,'ok',?)`,
-      args: [key.user_id, key.id, route, new Date().toISOString()],
-    },
-  ]);
+  await chargeUsage(env, key, "api", route);
   return null;
 }
 
 /** 按 Key + 接口做 1 秒滑窗限流（Worker 实例内近似，不做跨实例共享）。 */
-function qpsAllow(keyId, route, limit) {
+export function qpsAllow(keyId, route, limit) {
   const max = Number(limit);
   if (!max || max <= 0) return true;
   const now = Date.now();
