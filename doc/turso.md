@@ -212,17 +212,19 @@ trigram 已实测可用：
 ## 8. 已迁移 / 未迁移
 
 已在 Worker 实现：`/api/health`、`/api/search`、`/api/search_subtitles`、
-`/api/agent`、OAuth 登录（GitHub / Google）、`/api/account`、站内评分、`/api/apply`。
+`/api/agent`、OAuth 登录（GitHub / Google）、邮箱验证码、`/api/account`、
+API Key 创建 / 撤销、使用统计 `/api/account/usage`、站内评分、`/api/apply`。
 
 仍由 `scripts/server.py` 提供，Worker 对 GET 返回 404、对 POST 返回 501 + `hint`：
 
-- API Key 创建 / 撤销 / MCP 能力开通
-- 使用统计 `/api/account/usage`
+- MCP 能力开通 `/api/account/keys/<id>/mcp`
 - 申请审核 `/api/admin/applications`
 - MCP `/ai-mcp/streamable/mcp`、A2A `/.well-known/agent.json`
 
-原因：API Key 管理与 MCP/A2A 是一组强关联功能，MCP Streamable HTTP 需要长连接与
-状态存储；申请审核需要邮件通知（Worker 不能直接发 SMTP）。
+原因：MCP Streamable HTTP 需要长连接与状态存储；申请审核需要邮件通知
+（Worker 不能直接发 SMTP）。API Key 本身不依赖 PBKDF2，边缘版用 Web Crypto
+的 SHA-256 即可，所以这一组先迁移了。代 Key 调用公开接口时，Worker 会校验
+QPS 与账户额度，并把明细写入 `usage_events`。
 
 账户为什么能迁移：密码哈希是 PBKDF2-SHA256 310,000 次迭代（本机实测约 174ms），
 远超 Workers 免费档 10ms CPU；改用 OAuth 后服务端只做一次 SHA-256 会话校验，

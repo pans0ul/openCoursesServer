@@ -217,17 +217,17 @@ test("static routes are rewritten through ASSETS", async () => {
 });
 
 test("unknown api routes return a migration hint", async () => {
-  const response = await worker.fetch(request("/api/account/keys"), env(), {});
+  const response = await worker.fetch(request("/api/admin/applications"), env(), {});
   const body = await response.json();
   assert.equal(response.status, 404);
   assert.match(body.hint, /server\.py/);
 });
 
 test("unmigrated write routes still answer 501", async () => {
-  const response = await worker.fetch(new Request("https://guozhen.test/api/account/keys", {
+  const response = await worker.fetch(new Request("https://guozhen.test/api/account/keys/k1/mcp", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name: "test" }),
+    body: JSON.stringify({ capabilities: [] }),
   }), env(), {});
   assert.equal(response.status, 501);
   assert.match((await response.json()).hint, /MCP/);
@@ -490,6 +490,13 @@ test("account requires a session and returns the profile when signed in", async 
     if (stmt.sql.includes("sum(used_this_month)")) {
       return [{ used: 12, reset_at: "2026-12-31T00:00:00Z" }];
     }
+    if (stmt.sql.includes("secret_prefix")) {
+      return [{
+        id: "k1", name: "CLI", secret_prefix: "gzs_abcd1234", quota_monthly: 1000,
+        used_this_month: 7, reset_at: "2027-01-01T00:00:00.000Z",
+        created_at: "2026-12-01T00:00:00Z", qps: 2, mcp_capabilities: "",
+      }];
+    }
     return [];
   });
   try {
@@ -501,7 +508,10 @@ test("account requires a session and returns the profile when signed in", async 
     assert.equal(body.user.email, "octo@example.com");
     assert.equal(body.usage.quota_monthly, 1000);
     assert.equal(body.usage.used_this_month, 12);
-    assert.deepEqual(body.capabilities, ["profile", "rating", "apply"]);
+    assert.equal(body.keys[0].prefix, "gzs_abcd1234");
+    assert.equal(body.keys[0].used_this_month, 7);
+    assert.deepEqual(body.keys[0].mcp_capabilities, []);
+    assert.deepEqual(body.capabilities, ["profile", "rating", "apply", "api_keys", "usage"]);
   } finally {
     mock.restore();
   }
@@ -797,6 +807,226 @@ test("email verify rejects a malformed code without a query", async () => {
       post("/api/auth/email/verify", { email: "user@example.com", code: "12ab" }), emailEnv(), {});
     assert.equal(response.status, 400);
     assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+// ── API Key 管理与使用统计 ───────────────────────────────────────────────
+
+const SESSION_COOKIE = "__Host-guozhen_session=session-token";
+
+function signedUser(stmt) {
+  if (stmt.sql.includes("FROM user_sessions")) {
+    return [{ id: 7, email: "octo@example.com", display_name: "Octo Cat", created_at: "2026-01-01T00:00:00Z" }];
+  }
+  return null;
+}
+
+function postAs(path, body, cookie = SESSION_COOKIE) {
+  return new Request(`https://guozhen.test${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": `ip-${Math.random()}`, Cookie: cookie },
+    body: JSON.stringify(body),
+  });
+}
+
+test("creating an API key returns the secret once and stores only its hash", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = signedUser(stmt);
+    if (user) return user;
+    if (stmt.sql.includes("count(*) AS total FROM user_api_keys")) return [{ total: 0 }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(
+      postAs("/api/account/keys", { name: "  CLI key  " }), env(), {});
+    assert.equal(response.status, 201);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.match(body.key, /^gzs_[A-Za-z0-9_-]{40,}$/);
+    assert.equal(body.message.includes("立即复制"), true);
+
+    const insert = storedStatements(mock).find((item) => item.stmt.sql.includes("INSERT INTO user_api_keys"));
+    assert.equal(insert.stmt.args[1].value, "7");
+    assert.equal(insert.stmt.args[2].value, "CLI key");
+    assert.equal(insert.stmt.args[3].value, sha256(body.key));
+    assert.notEqual(insert.stmt.args[3].value, body.key);
+    assert.equal(insert.stmt.args[4].value, body.key.slice(0, 12));
+    assert.equal(insert.stmt.args[5].value, "1000");
+    assert.equal(insert.stmt.args[8].value, "2");
+    assert.equal(insert.stmt.args[6].value, new Date(Date.UTC(
+      new Date().getUTCFullYear(), new Date().getUTCMonth() + 1, 1)).toISOString());
+  } finally {
+    mock.restore();
+  }
+});
+
+test("creating an API key requires a session", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(post("/api/account/keys", { name: "x" }), env(), {});
+    assert.equal(response.status, 401);
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a user cannot hold more than ten active keys", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = signedUser(stmt);
+    if (user) return user;
+    if (stmt.sql.includes("count(*) AS total FROM user_api_keys")) return [{ total: 10 }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(postAs("/api/account/keys", { name: "x" }), env(), {});
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /最多可创建 10 个/);
+    assert.ok(!storedStatements(mock).some((item) => item.stmt.sql.includes("INSERT INTO user_api_keys")));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("revoking a key marks it revoked for the owner", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = signedUser(stmt);
+    if (user) return user;
+    if (stmt.sql.includes("SELECT id FROM user_api_keys WHERE id=?")) return [{ id: "k1" }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(postAs("/api/account/keys/k1/revoke", {}), env(), {});
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true });
+
+    const update = storedStatements(mock).find((item) => item.stmt.sql.includes("SET revoked_at=?"));
+    assert.equal(update.stmt.args[1].value, "k1");
+    assert.equal(update.stmt.args[2].value, "7");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("revoking an unknown or already revoked key returns 404", async () => {
+  const mock = mockTurso((stmt) => signedUser(stmt) || []);
+  try {
+    const response = await worker.fetch(postAs("/api/account/keys/missing/revoke", {}), env(), {});
+    assert.equal(response.status, 404);
+    assert.ok(!storedStatements(mock).some((item) => item.stmt.sql.includes("SET revoked_at=?")));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("usage stats aggregate by kind, capability and day", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = signedUser(stmt);
+    if (user) return user;
+    if (stmt.sql.includes("GROUP BY kind,capability")) {
+      return [{ kind: "api", capability: "/api/search", calls: 5 }];
+    }
+    if (stmt.sql.includes("GROUP BY kind")) {
+      return [{ kind: "api", calls: 5 }, { kind: "mcp", calls: 2 }];
+    }
+    if (stmt.sql.includes("GROUP BY day")) {
+      return [{ day: "2026-12-01", api_calls: 5, mcp_calls: 2, protocol_calls: 1 }];
+    }
+    return [];
+  });
+  try {
+    const response = await worker.fetch(request("/api/account/usage?days=7", { Cookie: SESSION_COOKIE }), env(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.days, 7);
+    assert.deepEqual(body.totals, { api_calls: 5, mcp_calls: 2, protocol_calls: 0, all_calls: 7 });
+    assert.deepEqual(body.by_capability, [{ kind: "api", capability: "/api/search", calls: 5 }]);
+    assert.deepEqual(body.daily, [{ day: "2026-12-01", api_calls: 5, mcp_calls: 2, protocol_calls: 1 }]);
+    assert.equal(body.mcp_tool_count, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("usage stats clamp the range and require a session", async () => {
+  const mock = mockTurso((stmt) => signedUser(stmt) || []);
+  try {
+    const anonymous = await worker.fetch(request("/api/account/usage"), env(), {});
+    assert.equal(anonymous.status, 401);
+
+    const clamped = await worker.fetch(
+      request("/api/account/usage?days=999", { Cookie: SESSION_COOKIE }), env(), {});
+    assert.equal((await clamped.json()).days, 90);
+
+    const fallback = await worker.fetch(
+      request("/api/account/usage?days=abc", { Cookie: SESSION_COOKIE }), env(), {});
+    assert.equal((await fallback.json()).days, 30);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a bearer key is validated, counted and recorded on public api calls", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("WHERE secret_hash=?")) {
+      return [{
+        id: "k1", user_id: 7, used_this_month: 3, quota_monthly: 1000, qps: 2,
+        reset_at: "2099-01-01T00:00:00.000Z",
+      }];
+    }
+    if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 3 }];
+    if (stmt.sql.startsWith("SELECT DISTINCT c.*")) return [];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(
+      request("/api/search?q=数学", { Authorization: "Bearer gzs_valid_key" }), env(), {});
+    assert.equal(response.status, 200);
+
+    const sql = storedStatements(mock).map((item) => item.stmt);
+    const update = sql.find((item) => item.sql.includes("used_this_month=used_this_month+1"));
+    assert.equal(update.args[0].value, "k1");
+    const insert = sql.find((item) => item.sql.includes("INSERT INTO usage_events"));
+    assert.equal(insert.args[0].value, "7");
+    assert.equal(insert.args[1].value, "k1");
+    assert.equal(insert.args[2].value, "/api/search");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("an unknown bearer key is rejected before the search runs", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(
+      request("/api/search?q=数学", { Authorization: "Bearer gzs_revoked" }), env(), {});
+    assert.equal(response.status, 401);
+    assert.match((await response.json()).error, /无效或已撤销/);
+    assert.ok(!storedStatements(mock).some((item) => item.stmt.sql.startsWith("SELECT DISTINCT c.*")));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a key over the monthly account quota is refused", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("WHERE secret_hash=?")) {
+      return [{
+        id: "k1", user_id: 7, used_this_month: 900, quota_monthly: 1000, qps: 2,
+        reset_at: "2099-01-01T00:00:00.000Z",
+      }];
+    }
+    if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 1000 }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(
+      request("/api/search?q=数学", { Authorization: "Bearer gzs_valid_key" }), env(), {});
+    assert.equal(response.status, 429);
+    assert.match((await response.json()).error, /额度已用完/);
+    assert.ok(!storedStatements(mock).some((item) => item.stmt.sql.includes("INSERT INTO usage_events")));
   } finally {
     mock.restore();
   }

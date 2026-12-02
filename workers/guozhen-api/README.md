@@ -20,12 +20,15 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 | `POST /api/auth/email/verify` | 校验验证码（`email` / `code`）并签发会话 |
 | `POST /api/auth/logout` | 退出登录，删除会话行 |
 | `GET /api/account` | 当前用户、额度与 API Key 列表 |
+| `POST /api/account/keys` | 创建 API Key（`name`），返回一次性明文 |
+| `POST /api/account/keys/<id>/revoke` | 撤销 API Key（需登录，仅限本人） |
+| `GET /api/account/usage` | 近 N 天调用统计（`days`，1–90，默认 30） |
 | `POST /api/courses/<id>/rating` | 站内评分 1–5（需登录） |
 | `POST /api/apply` | 接入申请，写入 `access_applications` |
 | 其他路径 | 静态页面（`index.html`、`app.js`、`logos/` 等） |
 
-未迁移：API Key 管理、使用统计、MCP/A2A、申请审核后台。
-这些仍由 `scripts/server.py` 处理（见 `doc/turso.md` 的迁移边界）。
+未迁移：MCP/A2A、申请审核后台。这些仍由 `scripts/server.py` 处理
+（见 `doc/turso.md` 的迁移边界）。
 
 ### 登录设计
 
@@ -38,6 +41,14 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 - 多个 `Set-Cookie` 必须逐条 append；逗号拼进一个头会被浏览器整条丢弃（登录后又回登录页）。
 - 第三方身份存 `oauth_identities(provider, subject, user_id, ...)`。
 
+### API Key 与额度
+
+- 明文形如 `gzs_<43 字符>`，库里只存 SHA-256 与 12 位前缀（`secret_prefix`）。
+- 每人最多 10 个有效 Key，账户月度额度 1000 次，所有 Key 共享。
+- 创建时写入 `quota_monthly=1000`、`qps=2`、`reset_at=下月 1 日`。
+- 公开接口（`/api/search`、`/api/search_subtitles`、`/api/agent`）仍可匿名调用；
+  带 `Authorization: Bearer gzs_...` 时校验 Key、QPS 与额度，并写一条 `usage_events`。
+
 ## 线上实例
 
 ```text
@@ -45,9 +56,9 @@ https://guozhen-api.pans0ul.workers.dev
 ```
 
 `/api/health` 的 `capabilities` 为 `search` / `search_subtitles` / `agent` /
-`account` / `rating` / `apply`（配置邮箱后多一个 `email_login`），
-`oauth_providers` 列出已配置的第三方登录方式。
-API Key 管理、使用统计、MCP、A2A 仍由 `scripts/server.py` 提供。
+`account` / `rating` / `apply` / `api_keys` / `usage`（配置邮箱后多一个
+`email_login`），`oauth_providers` 列出已配置的第三方登录方式。
+MCP、A2A 与申请审核仍由 `scripts/server.py` 提供。
 
 ## 本地开发
 

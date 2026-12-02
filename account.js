@@ -318,8 +318,13 @@ function showApp(account) {
   applyI18n();
 }
 
+function hasCapability(name) {
+  const caps = state.account && state.account.capabilities;
+  return !Array.isArray(caps) || caps.includes(name);
+}
+
 /**
- * 边缘版只提供 profile / rating / apply，API Key、统计、MCP、审核还没迁移。
+ * 边缘版只提供 profile / rating / apply / api_keys / usage，MCP、审核还没迁移。
  * 没有 capabilities 字段时（本地源站）按全部可用处理，保持原行为。
  */
 function applyCapabilities(account) {
@@ -339,6 +344,18 @@ function applyCapabilities(account) {
   $$('.acct-pane[data-pane]').forEach(pane => {
     if (pane.dataset.pane !== 'overview' && panes[pane.dataset.pane] === false) pane.hidden = true;
   });
+  // MCP 尚未迁移时，隐藏与 MCP 相关的列、概览卡片和快速开始步骤，避免出现空弹窗。
+  const mcpParts = ['#keyMcpHead', '#ovCapsCard', '#stepMcp', '#stepMcpClient', '#stepMcpHint'];
+  mcpParts.forEach(selector => {
+    const node = $(selector);
+    if (node) node.hidden = !panes.mcp;
+  });
+  const intro = $('#keysIntro');
+  if (intro) {
+    intro.textContent = panes.mcp
+      ? 'Key 用于 REST API 与果真MCP；MCP 能力需单独开通。QPS 为该 Key 每个接口的每秒上限，本月调用额度按账户共享。'
+      : 'Key 用于调用 REST API。QPS 为该 Key 每个接口的每秒上限，本月调用额度按账户共享。';
+  }
   const active = $('.side-btn[data-pane].active');
   if (active && active.hidden) {
     $$('.side-btn[data-pane]').forEach(item => item.classList.toggle('active', item.dataset.pane === 'overview'));
@@ -510,8 +527,11 @@ function renderOverview() {
     ? `${t('所有 Key 共享')} · ${t('额度重置：')}${day(usage.reset_at)}`
     : `${t('所有 Key 共享')} · ${t('额度重置：')}—`;
   $('#ovKeys').textContent = number(keys.length);
+  const mcpOn = hasCapability('mcp');
   const enabled = new Set(keys.flatMap(key => key.mcp_capabilities || []));
-  $('#ovCaps').textContent = `${enabled.size} / ${(state.account.mcp.tools || []).length || 8}`;
+  $('#ovCaps').textContent = mcpOn
+    ? `${enabled.size} / ${(state.account.mcp.tools || []).length || 8}`
+    : '—';
   $('#ovName').textContent = user.display_name;
   $('#ovEmail').textContent = user.email;
   $('#ovCreated').textContent = day(user.created_at);
@@ -528,6 +548,7 @@ function renderOverview() {
 function renderKeys() {
   const keys = state.account.keys;
   const body = $('#keyTableBody');
+  const mcpOn = hasCapability('mcp');
   $('#keyEmptyHint').hidden = keys.length > 0;
   body.innerHTML = keys.map(key => {
     const capabilities = key.mcp_capabilities || [];
@@ -537,6 +558,10 @@ function renderKeys() {
     const mcpBadge = capabilities.length
       ? `<span class="badge on">${t('已开通')} ${capabilities.length} ${t('项')}</span>`
       : `<span class="badge off">${t('未开通')}</span>`;
+    const mcpCell = mcpOn ? `<td data-label="MCP 开通">${mcpBadge}</td>` : '';
+    const capsButton = mcpOn
+      ? `<button class="btn btn-sm" data-caps="${esc(key.id)}">${capabilities.length ? t('管理') : t('开通')}</button>`
+      : '';
     return `<tr>
       <td data-label="名称">${esc(key.name)}</td>
       <td data-label="前缀"><code>${esc(key.prefix)}…</code></td>
@@ -545,10 +570,10 @@ function renderKeys() {
         <div class="bar"><i style="width:${percent}%"></i></div>
       </td>
       <td data-label="QPS">${number(key.qps)}</td>
-      <td data-label="MCP 开通">${mcpBadge}</td>
+      ${mcpCell}
       <td data-label="创建时间">${day(key.created_at)}</td>
       <td data-label="操作">
-        <button class="btn btn-sm" data-caps="${esc(key.id)}">${capabilities.length ? t('管理') : t('开通')}</button>
+        ${capsButton}
         <button class="btn btn-sm btn-danger" data-revoke="${esc(key.id)}">${t('撤销')}</button>
       </td>
     </tr>`;

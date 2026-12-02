@@ -301,3 +301,20 @@
 - **上线配置**：Resend，发件人 `login@mail-openEduServer.kamaday.me`；
   实测向 163 邮箱发信被正常接收（未拒收），60 秒冷却返回 429。
   同一邮箱若已有 GitHub/Google 账号，验证码登录会直接登录到那个账号，不会新建重复用户。
+
+### API Key 管理与使用统计迁移到边缘（1.9.0，2026-12-02）
+
+- **新增接口**：`POST /api/account/keys`（创建，返回一次性明文）、
+  `POST /api/account/keys/<id>/revoke`（撤销）、`GET /api/account/usage?days=N`（1–90，默认 30）。
+- **Key 语义与源站一致**：明文 `gzs_<43 字符>`，库里只存 SHA-256 与 12 位前缀；
+  每人最多 10 个有效 Key，账户月度额度 1000 次共享，`qps=2`，`reset_at` 为下月 1 日；
+  跨月读取账户时自动把过期 Key 的 `used_this_month` 清零。
+- **Key 真正可用**：`/api/search`、`/api/search_subtitles`、`/api/agent` 仍允许匿名；
+  带 `Authorization: Bearer gzs_...` 时校验 Key、QPS（实例内 1 秒滑窗）与账户额度，
+  累加 `used_this_month` 并写入 `usage_events`，统计页因此有真实数据。
+- **统计口径**：`totals` 按 `kind`（api / mcp / mcp_protocol）汇总，`by_capability`
+  按接口分组，`daily` 按天拆分；`mcp_tool_count` 在边缘版固定 0（MCP 未迁移）。
+- **UI**：`capabilities` 增加 `api_keys` / `usage`，账户页自动显示 Key 与统计面板；
+  MCP 尚未迁移时隐藏「MCP 开通状态」列、概览卡片和相关快速开始步骤，避免空弹窗。
+- **测试**：Worker 45 个（新增 10 个覆盖创建/上限/撤销/统计/Key 鉴权/额度），
+  Python 117 个全通过。

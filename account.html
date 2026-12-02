@@ -299,7 +299,7 @@
             <div class="bar"><i id="ovBar"></i></div><small id="ovReset">—</small>
           </div>
           <div class="stat-card"><span>有效 API Key</span><strong id="ovKeys">0</strong><small>最多 10 个</small></div>
-          <div class="stat-card"><span>已开通 MCP 能力</span><strong id="ovCaps">0 / 8</strong><small>按 Key 独立开通</small></div>
+          <div class="stat-card" id="ovCapsCard"><span>已开通 MCP 能力</span><strong id="ovCaps">0 / 8</strong><small>按 Key 独立开通</small></div>
           <div class="stat-card"><span>近 7 天调用</span><strong id="ovWeek">0</strong><small>API + MCP 工具调用</small></div>
         </div>
         <div class="panel">
@@ -316,10 +316,10 @@
           <div class="panel-head"><h2>快速开始</h2></div>
           <ol class="steps">
             <li>在「API Key 管理」创建一个 Key，并立即复制保存。</li>
-            <li>在该 Key 的「MCP 开通状态」里至少开通一个能力。</li>
-            <li>到「果真MCP」复制客户端配置，粘贴到你的 Agent 客户端。</li>
+            <li id="stepMcp">在该 Key 的「MCP 开通状态」里至少开通一个能力。</li>
+            <li id="stepMcpClient">到「果真MCP」复制客户端配置，粘贴到你的 Agent 客户端。</li>
           </ol>
-          <p class="hint">MCP 权限与 REST API 权限互相独立：开通 MCP 不影响 API 调用。</p>
+          <p class="hint" id="stepMcpHint">MCP 权限与 REST API 权限互相独立：开通 MCP 不影响 API 调用。</p>
         </div>
       </div>
 
@@ -328,7 +328,7 @@
         <div class="pane-head">
           <div>
             <h1>API Key 管理</h1>
-            <p>Key 用于 REST API 与果真MCP；MCP 能力需单独开通。QPS 为该 Key 每个接口的每秒上限，本月调用额度按账户共享。</p>
+            <p id="keysIntro">Key 用于 REST API 与果真MCP；MCP 能力需单独开通。QPS 为该 Key 每个接口的每秒上限，本月调用额度按账户共享。</p>
           </div>
           <button class="btn btn-dark" id="createKeyBtn" type="button">创建 API Key</button>
         </div>
@@ -339,7 +339,7 @@
         <div class="table-wrap">
           <table class="data-table keys-table">
             <thead><tr>
-              <th>名称</th><th>前缀</th><th>本月调用</th><th>QPS</th><th>MCP 开通状态</th><th>创建时间</th><th>操作</th>
+              <th>名称</th><th>前缀</th><th>本月调用</th><th>QPS</th><th id="keyMcpHead">MCP 开通状态</th><th>创建时间</th><th>操作</th>
             </tr></thead>
             <tbody id="keyTableBody"></tbody>
           </table>

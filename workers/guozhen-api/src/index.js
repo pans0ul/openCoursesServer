@@ -16,14 +16,16 @@
 import { handleAccount, handleApply, handleLogout, handleRating } from "./account.js";
 import { emailLoginEnabled, handleEmailStart, handleEmailVerify } from "./emailauth.js";
 import { handleAgent } from "./agent.js";
+import { enforceApiKey, handleCreateKey, handleRevokeKey, handleUsage } from "./keys.js";
 import { handleOAuthCallback, handleOAuthStart, oauthProviders } from "./oauth.js";
 import { corsHeaders, ftsQuery, json, parseLimit, timestamp } from "./shared.js";
 import { turso } from "./turso.js";
 
-const SERVER_VERSION = "1.8.0";
+const SERVER_VERSION = "1.9.0";
 const PROJECT = "GuozhenServer";
 const SEARCH_RATE_LIMIT = 120;
 const OAUTH_PROVIDER_IDS = ["github", "google"];
+const API_KEY_ROUTES = { "/api/search": "GET", "/api/search_subtitles": "GET", "/api/agent": "POST" };
 
 const STATIC_REWRITES = {
   "/": "/index.html",
@@ -59,6 +61,12 @@ export default {
 
 async function routeApi(request, env, url, path) {
   const method = request.method;
+
+  // 公开接口允许匿名访问；带 Bearer Key 时额外校验额度/QPS 并计入使用统计。
+  if (API_KEY_ROUTES[path] === method) {
+    const denied = await enforceApiKey(request, env, path);
+    if (denied) return denied;
+  }
 
   if (path === "/api/agent") {
     if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
@@ -100,6 +108,22 @@ async function routeApi(request, env, url, path) {
     return handleAccount(request, env);
   }
 
+  if (path === "/api/account/keys") {
+    if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
+    return handleCreateKey(request, env);
+  }
+
+  if (path === "/api/account/usage") {
+    if (method !== "GET") return json({ error: "该接口只支持 GET" }, 405);
+    return handleUsage(request, env, url);
+  }
+
+  const revokeMatch = path.match(/^\/api\/account\/keys\/([^/]+)\/revoke$/);
+  if (revokeMatch) {
+    if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
+    return handleRevokeKey(request, env, decodeURIComponent(revokeMatch[1]));
+  }
+
   if (path === "/api/apply") {
     if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
     return handleApply(request, env);
@@ -114,7 +138,7 @@ async function routeApi(request, env, url, path) {
   if (method !== "GET" && method !== "HEAD") {
     return json({
       error: "该接口暂未迁移到边缘运行时",
-      hint: "API Key 管理、MCP、A2A 仍由源站 scripts/server.py 提供",
+      hint: "MCP 与 A2A 仍由源站 scripts/server.py 提供",
     }, 501);
   }
   return handleApi(request, env, url, path);
@@ -132,7 +156,7 @@ async function handleApi(request, env, url, path) {
 
   return json({
     error: "该接口暂未迁移到边缘运行时",
-    hint: "登录、评分、接入申请等写操作仍由源站 scripts/server.py 提供",
+    hint: "MCP、A2A 与申请审核仍由源站 scripts/server.py 提供",
   }, 404);
 }
 
@@ -149,6 +173,7 @@ async function health(env) {
     runtime: "cloudflare-workers",
     capabilities: [
       "search", "search_subtitles", "agent", "account", "rating", "apply",
+      "api_keys", "usage",
       ...(emailLoginEnabled(env) ? ["email_login"] : []),
     ],
     oauth_providers: oauthProviders(env).map((item) => item.id),

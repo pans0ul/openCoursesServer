@@ -1,12 +1,11 @@
 /** 账户、评分与接入申请（边缘版写接口）。 */
 
 import { json } from "./shared.js";
-import {
-  currentUser, destroySession, serializeCookie, sessionCookieName,
-} from "./session.js";
+import { currentUser, destroySession, serializeCookie, sessionCookieName } from "./session.js";
 import { turso } from "./turso.js";
+import { nextResetAt } from "./keys.js";
 
-const ACCOUNT_CAPABILITIES = ["profile", "rating", "apply"];
+const ACCOUNT_CAPABILITIES = ["profile", "rating", "apply", "api_keys", "usage"];
 const ACCOUNT_QUOTA = 1000;
 const APPLY_RATE_LIMIT = 5;
 const APPLY_RATE_WINDOW = 3600_000;
@@ -24,9 +23,16 @@ export async function handleAccount(request, env) {
   const user = await currentUser(request, env);
   if (!user) return json({ error: "请先登录" }, 401);
 
+  // 跨月后把过期 Key 的已用次数清零（与源站 _reset_expired_key_usage 一致）。
+  await turso(env, [{
+    sql: `UPDATE user_api_keys SET used_this_month=0, reset_at=?
+          WHERE user_id=? AND revoked_at='' AND reset_at<=?`,
+    args: [nextResetAt(), user.id, new Date().toISOString()],
+  }]);
+
   const [[quotaRow], keyRows] = await turso(env, [
     {
-      sql: `SELECT COALESCE(sum(used_this_month),0) AS used, min(reset_at) AS reset_at
+      sql: `SELECT COALESCE(sum(used_this_month),0) AS used
             FROM user_api_keys WHERE user_id=? AND revoked_at=''`,
       args: [user.id],
     },
@@ -52,10 +58,17 @@ export async function handleAccount(request, env) {
     usage: {
       quota_monthly: ACCOUNT_QUOTA,
       used_this_month: Number(quotaRow?.used || 0),
-      reset_at: quotaRow?.reset_at || "",
+      reset_at: nextResetAt(),
     },
     keys: keyRows.map((row) => ({
-      ...row,
+      id: row.id,
+      name: row.name,
+      prefix: row.secret_prefix,
+      quota_monthly: row.quota_monthly,
+      used_this_month: row.used_this_month,
+      reset_at: row.reset_at,
+      created_at: row.created_at,
+      qps: row.qps,
       mcp_capabilities: parseCapabilities(row.mcp_capabilities),
     })),
     mcp: { endpoint: "", tools: [] },
