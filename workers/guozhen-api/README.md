@@ -72,7 +72,7 @@ npx wrangler secret put TURSO_TOKEN
 npx wrangler secret put OPENROUTER_API_KEY
 npx wrangler secret put GITHUB_OAUTH_CLIENT_ID
 npx wrangler secret put GITHUB_OAUTH_CLIENT_SECRET
-# 可选：Google 登录
+# Google 登录（已配置；不配则 /api/auth/google/start 返回 503）
 npx wrangler secret put GOOGLE_OAUTH_CLIENT_ID
 npx wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET
 npm run deploy

@@ -258,9 +258,11 @@
 - **前端**：`/account` 的登录卡片在边缘版显示 OAuth 按钮，源站（`/api/health` 无
   `oauth_providers`）继续显示邮箱密码表单；未迁移的 Key/统计/MCP/审核面板自动隐藏。
 - **验收**：本地 `wrangler dev` 连真实 Turso 跑通账户读取、评分写入、申请落库并已清理测试数据；
-  线上 `openeduserver.kamaday.me` 的 `/api/health` 返回 `oauth_providers: ["github"]`，
-  `/api/auth/github/start` 正确 302 到 GitHub 并带上回调地址。
+  线上 `openeduserver.kamaday.me` 的 `/api/health` 返回
+  `oauth_providers: ["github","google"]`，两个 `/api/auth/<provider>/start` 都正确 302
+  并带上 `redirect_uri=https://openeduserver.kamaday.me/api/auth/<provider>/callback`。
 - **测试**：Worker 25 个（新增 OAuth 开始/回调/state 校验/账户/评分/申请 11 个），
   Python 117 个全通过。
-- **待办**：Google 的 client id/secret 尚未配置；GitHub OAuth App 的回调地址需填
-  `https://openeduserver.kamaday.me/api/auth/github/callback`。
+- **运维**：两个早期测试账号（`pans0ul@163.comm` id=1、`pans0ul@163.com` id=2）已连同
+  API Key / 会话 / OAuth 身份一并删除，备份在 `data/backups/`（已 gitignore）；下次 OAuth
+  登录会按邮箱重新建号。
