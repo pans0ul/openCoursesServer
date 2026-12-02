@@ -72,3 +72,10 @@ RATE_LIMIT_AUTH_PER_10MIN   = int(os.environ.get("RATE_LIMIT_AUTH_PER_10MIN", "3
 
 ICOURSE_APP_ID     = os.environ.get("ICOURSE_APP_ID", "")
 ICOURSE_APP_SECRET = os.environ.get("ICOURSE_APP_SECRET", "")
+
+# ── OAuth 登录（Cloudflare Worker 边缘版）─────────────────────────────────
+# 只在 Worker 里读取（wrangler secret put），本地源站仍用邮箱密码登录
+GITHUB_OAUTH_CLIENT_ID     = os.environ.get("GITHUB_OAUTH_CLIENT_ID", "")
+GITHUB_OAUTH_CLIENT_SECRET = os.environ.get("GITHUB_OAUTH_CLIENT_SECRET", "")
+GOOGLE_OAUTH_CLIENT_ID     = os.environ.get("GOOGLE_OAUTH_CLIENT_ID", "")
+GOOGLE_OAUTH_CLIENT_SECRET = os.environ.get("GOOGLE_OAUTH_CLIENT_SECRET", "")

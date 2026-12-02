@@ -206,22 +206,29 @@ trigram 已实测可用：
 | `MATCH '"特征值"'` | 1,763 |
 
 本地 `wrangler dev` 连真实 Turso 验证过 `/api/health`、`/api/search`、
-`/api/search_subtitles`、`/api/agent` 和静态页。若换 region 或换服务商后出现
+`/api/search_subtitles`、`/api/agent`、`/api/account`、评分、申请和静态页。若换 region 或换服务商后出现
 `no such tokenizer: trigram`，边缘化方案需要退回源站，或把 FTS 换成外部搜索引擎。
 
-## 8. 未迁移的能力
+## 8. 已迁移 / 未迁移
 
-以下接口仍由 `scripts/server.py` 提供，Worker 对 GET 返回 404、对 POST 返回 501 + `hint`：
+已在 Worker 实现：`/api/health`、`/api/search`、`/api/search_subtitles`、
+`/api/agent`、OAuth 登录（GitHub / Google）、`/api/account`、站内评分、`/api/apply`。
 
-- 登录 / 注册 / 登出、账户页、API Key 管理
-- 站内评分 `POST /api/courses/<id>/rating`
-- 课程申请 `/api/apply`
+仍由 `scripts/server.py` 提供，Worker 对 GET 返回 404、对 POST 返回 501 + `hint`：
+
+- API Key 创建 / 撤销 / MCP 能力开通
+- 使用统计 `/api/account/usage`
+- 申请审核 `/api/admin/applications`
 - MCP `/ai-mcp/streamable/mcp`、A2A `/.well-known/agent.json`
-- 管理后台接口
 
-原因：密码哈希是 PBKDF2-SHA256 310,000 次迭代，超过 Workers 免费档 10ms CPU；
-账户与评分还依赖会话 Cookie 与 Turso 写入。MCP Streamable HTTP 需要长连接与状态存储。
-Agent 已迁移到 Worker，会话上下文编码在 `conversation_id` 里，不需要服务端会话。
+原因：API Key 管理与 MCP/A2A 是一组强关联功能，MCP Streamable HTTP 需要长连接与
+状态存储；申请审核需要邮件通知（Worker 不能直接发 SMTP）。
+
+账户为什么能迁移：密码哈希是 PBKDF2-SHA256 310,000 次迭代（本机实测约 174ms），
+远超 Workers 免费档 10ms CPU；改用 OAuth 后服务端只做一次 SHA-256 会话校验，
+CPU 开销可以忽略，也不需要改动老用户的密码哈希。
+
+`oauth_identities` 表由 `python3 scripts/migrate_oauth_turso.py` 创建（幂等）。
 
 ## 9. 数据更新
 

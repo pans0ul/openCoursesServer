@@ -202,6 +202,16 @@ def _initialize_database(db):
             created_at TEXT NOT NULL,
             FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
         );
+        CREATE TABLE IF NOT EXISTS oauth_identities (
+            provider TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            user_id INTEGER NOT NULL,
+            email TEXT DEFAULT '',
+            login TEXT DEFAULT '',
+            created_at TEXT NOT NULL,
+            PRIMARY KEY (provider, subject)
+        );
+        CREATE INDEX IF NOT EXISTS oauth_identities_user ON oauth_identities(user_id);
         CREATE TABLE IF NOT EXISTS user_api_keys (
             id TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL,
@@ -330,7 +340,7 @@ def connect(prepare_timeout=5):
     return db
 
 
-SERVER_VERSION = "1.6.0"
+SERVER_VERSION = "1.7.0"
 STARTED_AT = ""
 
 

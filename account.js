@@ -27,6 +27,14 @@ const ACCOUNT_EN = {
   '真实公开课数据开放平台 · 课程内容及播放由原平台提供 ·':
     'Open course data platform · course content and playback are provided by the original platforms ·',
   '登录账户': 'Sign in',
+  '登录后可管理账户、评分与接入申请。':
+    'Sign in to manage your account, ratings, and access requests.',
+  '用 GitHub 登录': 'Continue with GitHub',
+  '用 Google 登录': 'Continue with Google',
+  '或使用邮箱': 'or use email',
+  '登录已过期，请重新点击登录按钮。': 'Sign-in expired. Please try again.',
+  '第三方登录失败，请稍后重试。': 'Sign-in failed. Please try again later.',
+  '登录失败，请重试。': 'Sign-in failed. Please retry.',
   '登录后管理 API Key、查看使用统计与开通果真MCP。':
     'Sign in to manage API keys, view usage, and enable Guozhen MCP.',
   '登录': 'Sign in', '注册': 'Register', '昵称': 'Display name',
@@ -246,7 +254,31 @@ async function copyText(text) {
   }
 }
 
-// ── 登录 / 注册 ─────────────────────────────────────────────────────────
+// ── 登录 / 登出 ─────────────────────────────────────────────────────────
+// 登录走 OAuth（/api/auth/<provider>/start），前端不再提交密码。
+
+function showAuthError() {
+  const code = new URLSearchParams(location.search).get('error');
+  if (!code) return;
+  const messages = {
+    state: '登录已过期，请重新点击登录按钮。',
+    oauth: '第三方登录失败，请稍后重试。',
+  };
+  const el = $('#authError');
+  el.textContent = messages[code] || '登录失败，请重试。';
+  el.hidden = false;
+  const url = new URL(location.href);
+  url.searchParams.delete('error');
+  history.replaceState(null, '', url.pathname);
+}
+
+$('#topLogout').addEventListener('click', async () => {
+  try { await api('/api/auth/logout', {method: 'POST', body: '{}'}); } catch (_) { /* 忽略 */ }
+  state.account = null;
+  showGate();
+  toast(t('已退出登录'));
+});
+
 function showGate() {
   $('#authGate').hidden = false;
   $('#acctSide').hidden = true;
@@ -267,10 +299,56 @@ function showApp(account) {
   $('#adminNav').hidden = !account.user.is_admin;
   $('#topEmail').textContent = account.user.email;
   $('#topAvatar').textContent = (account.user.display_name || 'G').trim().charAt(0).toUpperCase();
+  applyCapabilities(account);
   renderOverview();
   renderKeys();
   renderMcp();
   applyI18n();
+}
+
+/**
+ * 边缘版只提供 profile / rating / apply，API Key、统计、MCP、审核还没迁移。
+ * 没有 capabilities 字段时（本地源站）按全部可用处理，保持原行为。
+ */
+function applyCapabilities(account) {
+  if (!Array.isArray(account.capabilities)) return;
+  const available = new Set(account.capabilities);
+  const panes = {
+    keys: available.has('api_keys'),
+    usage: available.has('usage'),
+    mcp: available.has('mcp'),
+    admin: available.has('admin') && Boolean(account.user.is_admin),
+  };
+  $$('.side-btn[data-pane]').forEach(button => {
+    const pane = button.dataset.pane;
+    if (pane === 'overview') return;
+    button.hidden = pane === 'admin' ? !panes.admin : !panes[pane];
+  });
+  $$('.acct-pane[data-pane]').forEach(pane => {
+    if (pane.dataset.pane !== 'overview' && panes[pane.dataset.pane] === false) pane.hidden = true;
+  });
+  const active = $('.side-btn[data-pane].active');
+  if (active && active.hidden) {
+    $$('.side-btn[data-pane]').forEach(item => item.classList.toggle('active', item.dataset.pane === 'overview'));
+    $$('.acct-pane').forEach(pane => { pane.hidden = pane.dataset.pane !== 'overview'; });
+  }
+}
+
+// ── 登录方式：OAuth 可用时隐藏邮箱密码表单 ───────────────────────────────
+// Worker 返回 oauth_providers；源站没有该字段，继续用邮箱密码登录。
+
+async function setupAuthOptions() {
+  try {
+    const health = await api('/api/health');
+    const providers = Array.isArray(health.oauth_providers) ? health.oauth_providers : [];
+    if (!providers.length) return;
+    $('#oauthBox').hidden = false;
+    $('#oauthDivider').hidden = false;
+    $('#authForm').hidden = true;
+    $('#oauthGithub').hidden = !providers.includes('github');
+    $('#oauthGoogle').hidden = !providers.includes('google');
+    applyI18n();
+  } catch (_) { /* 健康检查失败时保留邮箱密码表单 */ }
 }
 
 function setAuthMode(mode) {
@@ -338,8 +416,10 @@ function renderOverview() {
   $('#ovCreated').textContent = day(user.created_at);
   $('#ovResetAt').textContent = usage.reset_at ? day(usage.reset_at) : '—';
   $('#ovQuotaRule').textContent = `${number(quota)} ${t('次/月')} · ${t('所有 API Key 共享')}`;
-  $('#ovWeek').textContent = '…';
-  loadUsage(7, {overview: true});
+  const caps = state.account.capabilities;
+  const hasUsage = !Array.isArray(caps) || caps.includes('usage');
+  $('#ovWeek').textContent = hasUsage ? '…' : '—';
+  if (hasUsage) loadUsage(7, {overview: true});
   applyI18n();
 }
 
@@ -622,6 +702,7 @@ async function boot() {
 
 $('#langBtn').addEventListener('click', () => setLanguage(language === 'en' ? 'zh' : 'en'));
 
-setAuthMode('login');
+showAuthError();
+setupAuthOptions();
 applyI18n();
 boot();

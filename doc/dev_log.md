@@ -243,3 +243,24 @@
 - **验收**：线上「国学入门课程」返回《论语》导读、先秦儒家哲学等 3 门课；
   「推荐一门线性代数课程」仍返回 MIT 18.06 等正确结果，未被放宽后的检索带偏。
 - **测试**：Python 117 个、Worker 15 个全通过（新增 3 个兜底用例）。
+
+### OAuth 账户、评分与申请迁移到边缘（1.7.0，2026-12-02）
+
+- **背景**：密码登录的 PBKDF2-SHA256 310,000 次迭代本机实测约 174ms，是 Workers 免费档
+  10ms CPU 的 17 倍，账户一直无法迁移；`guozhen.kamaday.com` 失效后也没有源站兜底。
+- **方案**：改用 OAuth（GitHub / Google）。服务端换 token，`client_secret` 只存在 Worker；
+  第三方 `access_token` 不落库；会话 token 随机 32 字节，库里只存 SHA-256。
+- **表结构**：新增 `oauth_identities(provider, subject, user_id, email, login, created_at)`，
+  `users.password_hash` 对 OAuth 用户存空字符串，不重建 users 表。
+- **老用户**：按已验证邮箱自动绑定（方案 2）；邮箱对不上则新建用户。
+- **新接口**：`/api/auth/{github,google}/{start,callback}`、`/api/auth/logout`、
+  `/api/account`、`POST /api/courses/<id>/rating`、`POST /api/apply`。
+- **前端**：`/account` 的登录卡片在边缘版显示 OAuth 按钮，源站（`/api/health` 无
+  `oauth_providers`）继续显示邮箱密码表单；未迁移的 Key/统计/MCP/审核面板自动隐藏。
+- **验收**：本地 `wrangler dev` 连真实 Turso 跑通账户读取、评分写入、申请落库并已清理测试数据；
+  线上 `openeduserver.kamaday.me` 的 `/api/health` 返回 `oauth_providers: ["github"]`，
+  `/api/auth/github/start` 正确 302 到 GitHub 并带上回调地址。
+- **测试**：Worker 25 个（新增 OAuth 开始/回调/state 校验/账户/评分/申请 11 个），
+  Python 117 个全通过。
+- **待办**：Google 的 client id/secret 尚未配置；GitHub OAuth App 的回调地址需填
+  `https://openeduserver.kamaday.me/api/auth/github/callback`。

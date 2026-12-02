@@ -1,8 +1,8 @@
 # guozhen-api · Cloudflare Worker
 
-把「果真Server」的公开检索与 Agent 问答放到 Cloudflare 边缘，数据来自 Turso（libSQL）。
-Worker 不依赖任何 npm 运行时包，只用 Workers 内置的 `fetch` 调 Turso
-的 `/v2/pipeline` HTTP 接口和 OpenRouter。
+把「果真Server」的公开检索、Agent 问答、OAuth 登录、站内评分与接入申请放到
+Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 运行时包，
+只用 Workers 内置的 `fetch` 调 Turso 的 `/v2/pipeline`、OpenRouter 和 OAuth 提供方。
 
 ## 已实现
 
@@ -12,10 +12,25 @@ Worker 不依赖任何 npm 运行时包，只用 Workers 内置的 `fetch` 调 T
 | `GET /api/search` | 课程搜索（`q` / `category` / `platform` / `limit`） |
 | `GET /api/search_subtitles` | 字幕搜索（`q` / `limit`） |
 | `POST /api/agent` | Agent 问答（`message` / `conversation_id`），Turso 检索 + OpenRouter |
+| `GET /api/auth/github/start` | GitHub OAuth 登录入口（302 到 GitHub） |
+| `GET /api/auth/github/callback` | GitHub 回调，换 token → 建会话 → 302 回 `/account` |
+| `GET /api/auth/google/start` · `callback` | Google 登录（未配置密钥时返回 503） |
+| `POST /api/auth/logout` | 退出登录，删除会话行 |
+| `GET /api/account` | 当前用户、额度与 API Key 列表 |
+| `POST /api/courses/<id>/rating` | 站内评分 1–5（需登录） |
+| `POST /api/apply` | 接入申请，写入 `access_applications` |
 | 其他路径 | 静态页面（`index.html`、`app.js`、`logos/` 等） |
 
-未迁移：登录注册、API Key、站内评分、课程申请、MCP/A2A。
+未迁移：API Key 管理、使用统计、MCP/A2A、申请审核后台。
 这些仍由 `scripts/server.py` 处理（见 `doc/turso.md` 的迁移边界）。
+
+### 登录设计
+
+- OAuth 走服务端换 token：`client_secret` 只存在 Worker，浏览器看不到。
+- 第三方 `access_token` **不落库**，只用来读一次用户资料。
+- 会话 token 随机 32 字节，库里只存 SHA-256（`user_sessions.token_hash`）。
+- 老用户按**已验证邮箱**自动绑定（`users.email` 大小写不敏感匹配）。
+- 第三方身份存 `oauth_identities(provider, subject, user_id, ...)`。
 
 ## 线上实例
 
@@ -23,8 +38,9 @@ Worker 不依赖任何 npm 运行时包，只用 Workers 内置的 `fetch` 调 T
 https://guozhen-api.pans0ul.workers.dev
 ```
 
-`/api/health` 的 `capabilities` 为 `search` / `search_subtitles` / `agent`；
-账户、评分、MCP、A2A 仍由 `scripts/server.py` 提供。
+`/api/health` 的 `capabilities` 为 `search` / `search_subtitles` / `agent` /
+`account` / `rating` / `apply`，`oauth_providers` 列出已配置的登录方式。
+API Key 管理、使用统计、MCP、A2A 仍由 `scripts/server.py` 提供。
 
 ## 本地开发
 
@@ -54,6 +70,11 @@ npx wrangler login
 npx wrangler secret put TURSO_URL
 npx wrangler secret put TURSO_TOKEN
 npx wrangler secret put OPENROUTER_API_KEY
+npx wrangler secret put GITHUB_OAUTH_CLIENT_ID
+npx wrangler secret put GITHUB_OAUTH_CLIENT_SECRET
+# 可选：Google 登录
+npx wrangler secret put GOOGLE_OAUTH_CLIENT_ID
+npx wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET
 npm run deploy
 ```
 

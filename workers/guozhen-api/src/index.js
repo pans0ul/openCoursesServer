@@ -1,23 +1,28 @@
 /**
  * 果真Server · Cloudflare Worker API
  *
- * 职责：公开课程索引的只读查询 + Agent 问答，数据存 Turso（libSQL）。
- * 登录、API Key、站内评分、接入申请仍由 scripts/server.py 提供。
+ * 职责：公开课程索引、Agent 问答、OAuth 登录、站内评分与接入申请，
+ * 数据存 Turso（libSQL）。
  *
  * 环境变量（wrangler secret put）：
  *   TURSO_URL / TURSO_TOKEN
  *   OPENROUTER_API_KEY
+ *   GITHUB_OAUTH_CLIENT_ID / GITHUB_OAUTH_CLIENT_SECRET
+ *   GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET（可选）
  * 普通变量（wrangler.jsonc vars）：
  *   OPENROUTER_MODEL / OPENROUTER_PROVIDER / OPENROUTER_REASONING
  */
 
+import { handleAccount, handleApply, handleLogout, handleRating } from "./account.js";
 import { handleAgent } from "./agent.js";
+import { handleOAuthCallback, handleOAuthStart, oauthProviders } from "./oauth.js";
 import { corsHeaders, ftsQuery, json, parseLimit, timestamp } from "./shared.js";
 import { turso } from "./turso.js";
 
-const SERVER_VERSION = "1.6.0";
+const SERVER_VERSION = "1.7.0";
 const PROJECT = "GuozhenServer";
 const SEARCH_RATE_LIMIT = 120;
+const OAUTH_PROVIDER_IDS = ["github", "google"];
 
 const STATIC_REWRITES = {
   "/": "/index.html",
@@ -35,35 +40,69 @@ export default {
     const url = new URL(request.url);
     const path = url.pathname;
 
-    if (path === "/api/agent") {
-      if (request.method === "OPTIONS") {
-        return new Response(null, { status: 204, headers: corsHeaders() });
-      }
-      if (request.method !== "POST") {
-        return json({ error: "该接口只支持 POST" }, 405);
-      }
-      return handleAgent(request, env);
-    }
-
     if (path.startsWith("/api/")) {
       if (request.method === "OPTIONS") {
         return new Response(null, { status: 204, headers: corsHeaders() });
       }
-      if (request.method !== "GET" && request.method !== "HEAD") {
-        return json({
-          error: "该接口暂未迁移到边缘运行时",
-          hint: "登录、评分、接入申请等写操作仍由源站 scripts/server.py 提供",
-        }, 501);
-      }
-      return handleApi(request, env, url, path);
+      return routeApi(request, env, url, path);
     }
 
     if (STATIC_REWRITES[path]) {
-      return env.ASSETS.fetch(new Request(new URL(STATIC_REWRITES[path], url), request));
+      const target = new URL(STATIC_REWRITES[path], url);
+      target.search = url.search;
+      return env.ASSETS.fetch(new Request(target, request));
     }
     return env.ASSETS.fetch(request);
   },
 };
+
+async function routeApi(request, env, url, path) {
+  const method = request.method;
+
+  if (path === "/api/agent") {
+    if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
+    return handleAgent(request, env);
+  }
+
+  const oauthMatch = path.match(/^\/api\/auth\/([a-z]+)\/(start|callback)$/);
+  if (oauthMatch && OAUTH_PROVIDER_IDS.includes(oauthMatch[1])) {
+    if (method !== "GET" && method !== "HEAD") {
+      return json({ error: "该接口只支持 GET" }, 405);
+    }
+    return oauthMatch[2] === "start"
+      ? handleOAuthStart(request, env, oauthMatch[1])
+      : handleOAuthCallback(request, env, oauthMatch[1]);
+  }
+
+  if (path === "/api/auth/logout") {
+    if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
+    return handleLogout(request, env);
+  }
+
+  if (path === "/api/account") {
+    if (method !== "GET") return json({ error: "该接口只支持 GET" }, 405);
+    return handleAccount(request, env);
+  }
+
+  if (path === "/api/apply") {
+    if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
+    return handleApply(request, env);
+  }
+
+  const ratingMatch = path.match(/^\/api\/courses\/([^/]+)\/rating$/);
+  if (ratingMatch) {
+    if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
+    return handleRating(request, env, decodeURIComponent(ratingMatch[1]));
+  }
+
+  if (method !== "GET" && method !== "HEAD") {
+    return json({
+      error: "该接口暂未迁移到边缘运行时",
+      hint: "API Key 管理、MCP、A2A 仍由源站 scripts/server.py 提供",
+    }, 501);
+  }
+  return handleApi(request, env, url, path);
+}
 
 async function handleApi(request, env, url, path) {
   try {
@@ -92,7 +131,8 @@ async function health(env) {
     project: PROJECT,
     version: SERVER_VERSION,
     runtime: "cloudflare-workers",
-    capabilities: ["search", "search_subtitles", "agent"],
+    capabilities: ["search", "search_subtitles", "agent", "account", "rating", "apply"],
+    oauth_providers: oauthProviders(env).map((item) => item.id),
     courses: courseRow?.courses ?? 0,
     subtitle_segments: subtitleRow?.subtitles ?? 0,
     sources,

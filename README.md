@@ -236,9 +236,9 @@ MCP 与 A2A 使用同一个 Key：在账户页「API Key 管理」里按 Key 开
 两种方式，按需要选：
 
 - **自有服务器（完整功能）**：nginx + systemd + GitHub Actions，见 `doc/deploy.md`
-- **Cloudflare Workers + Turso（搜索 + Agent）**：搜索、Agent 问答与静态页跑边缘，
-  数据放 Turso，已部署 `https://guozhen-api.pans0ul.workers.dev`，见 `doc/turso.md`
-  和 `workers/guozhen-api/README.md`
+- **Cloudflare Workers + Turso（搜索 + Agent + 账户）**：搜索、Agent 问答、OAuth 登录、
+  评分与申请跑边缘，数据放 Turso，线上 `https://openeduserver.kamaday.me`，
+  见 `doc/turso.md` 和 `workers/guozhen-api/README.md`
 
 > 源站静态服务只允许站点页面与 `logos/`，`.env`、`config.py`、数据库和源码不会被下载。
 

@@ -3,14 +3,24 @@ import test from "node:test";
 
 import worker from "../src/index.js";
 
-/** 拦截 Worker 对 Turso / OpenRouter 的 fetch，并按语句或提示返回预置结果。 */
-function mockTurso(handler, llm = null) {
+/** 拦截 Worker 对 Turso / OpenRouter / OAuth 的 fetch，并按语句或提示返回预置结果。 */
+function mockTurso(handler, llm = null, oauth = null) {
   const original = globalThis.fetch;
   const calls = [];
   const llmCalls = [];
-  globalThis.fetch = async (url, init) => {
+  const oauthCalls = [];
+  globalThis.fetch = async (url, init = {}) => {
+    const href = String(url);
+    if (oauth && (href.includes("github.com") || href.includes("googleapis.com"))) {
+      oauthCalls.push({ url: href, body: String(init.body || "") });
+      const result = oauth(href, init) || {};
+      return new Response(JSON.stringify(result.body ?? {}), {
+        status: result.status ?? 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     const body = JSON.parse(init.body);
-    if (String(url).includes("openrouter.ai")) {
+    if (href.includes("openrouter.ai")) {
       llmCalls.push(body);
       const answer = llm ? llm(body) : { content: "默认回答" };
       return new Response(JSON.stringify({
@@ -40,6 +50,7 @@ function mockTurso(handler, llm = null) {
   return {
     calls,
     llmCalls,
+    oauthCalls,
     restore() { globalThis.fetch = original; },
   };
 }
@@ -195,10 +206,20 @@ test("static routes are rewritten through ASSETS", async () => {
 });
 
 test("unknown api routes return a migration hint", async () => {
-  const response = await worker.fetch(request("/api/account"), env(), {});
+  const response = await worker.fetch(request("/api/account/keys"), env(), {});
   const body = await response.json();
   assert.equal(response.status, 404);
   assert.match(body.hint, /server\.py/);
+});
+
+test("unmigrated write routes still answer 501", async () => {
+  const response = await worker.fetch(new Request("https://guozhen.test/api/account/keys", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "test" }),
+  }), env(), {});
+  assert.equal(response.status, 501);
+  assert.match((await response.json()).hint, /MCP/);
 });
 
 test("agent answers course questions with retrieval and keeps history", async () => {
@@ -348,4 +369,219 @@ test("agent rate limit returns 429 after 20 questions per hour", async () => {
   } finally {
     mock.restore();
   }
+});
+
+// ── OAuth 登录 / 账户 / 评分 / 申请 ──────────────────────────────────────
+
+function oauthEnv() {
+  return {
+    ...env(),
+    GITHUB_OAUTH_CLIENT_ID: "gh-client",
+    GITHUB_OAUTH_CLIENT_SECRET: "gh-secret",
+  };
+}
+
+function cookieHeader(response, name) {
+  const cookie = response.headers.getSetCookie().find((item) => item.startsWith(`${name}=`));
+  assert.ok(cookie, `缺少 cookie ${name}`);
+  return cookie.split(";")[0];
+}
+
+test("github login start redirects to GitHub with a state cookie", async () => {
+  const response = await worker.fetch(
+    new Request("https://guozhen.test/api/auth/github/start"), oauthEnv(), {});
+  assert.equal(response.status, 302);
+
+  const location = new URL(response.headers.get("Location"));
+  assert.equal(`${location.origin}${location.pathname}`, "https://github.com/login/oauth/authorize");
+  assert.equal(location.searchParams.get("client_id"), "gh-client");
+  assert.equal(location.searchParams.get("redirect_uri"), "https://guozhen.test/api/auth/github/callback");
+  assert.match(location.searchParams.get("state"), /^[A-Za-z0-9_-]{20,}$/);
+  assert.match(cookieHeader(response, "__Host-guozhen_oauth_state"), /^__Host-guozhen_oauth_state=github%3A/);
+});
+
+test("login start explains a missing provider configuration", async () => {
+  const response = await worker.fetch(
+    new Request("https://guozhen.test/api/auth/google/start"), oauthEnv(), {});
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).error, /Google 登录尚未配置/);
+});
+
+test("github callback creates the user, links the identity and sets a session", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("FROM users") && stmt.sql.includes("ORDER BY id DESC")) return [{ id: 7 }];
+    return [];
+  }, null, (url) => {
+    if (url.includes("access_token")) return { body: { access_token: "gho_test" } };
+    if (url.endsWith("/user")) {
+      return { body: { id: 4242, login: "octo", name: "Octo Cat", email: "octo@example.com" } };
+    }
+    return { body: [] };
+  });
+  try {
+    const start = await worker.fetch(
+      new Request("https://guozhen.test/api/auth/github/start"), oauthEnv(), {});
+    const stateCookie = cookieHeader(start, "__Host-guozhen_oauth_state");
+    const state = decodeURIComponent(stateCookie.split("=")[1]).split(":")[1];
+
+    const callback = await worker.fetch(new Request(
+      `https://guozhen.test/api/auth/github/callback?code=code123&state=${state}`,
+      { headers: { Cookie: stateCookie } },
+    ), oauthEnv(), {});
+
+    assert.equal(callback.status, 302);
+    assert.equal(callback.headers.get("Location"), "https://guozhen.test/account");
+    assert.match(cookieHeader(callback, "__Host-guozhen_session"), /^__Host-guozhen_session=[A-Za-z0-9_-]{20,}$/);
+
+    const sql = mock.calls.flatMap((call) => call.body.requests.map((item) => item.stmt?.sql || ""));
+    assert.ok(sql.some((text) => text.includes("INSERT INTO users")));
+    assert.ok(sql.some((text) => text.includes("INSERT OR IGNORE INTO oauth_identities")));
+    assert.ok(sql.some((text) => text.includes("INSERT INTO user_sessions")));
+
+    const identity = mock.calls
+      .flatMap((call) => call.body.requests)
+      .find((item) => item.stmt?.sql.includes("INSERT OR IGNORE INTO oauth_identities"));
+    assert.equal(identity.stmt.args[0].value, "github");
+    assert.equal(identity.stmt.args[1].value, "4242");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("github callback rejects a mismatched state", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(new Request(
+      "https://guozhen.test/api/auth/github/callback?code=code123&state=forged",
+      { headers: { Cookie: "__Host-guozhen_oauth_state=github%3Aexpected" } },
+    ), oauthEnv(), {});
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("Location"), "https://guozhen.test/account?error=state");
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("account requires a session and returns the profile when signed in", async () => {
+  const anonymous = await worker.fetch(new Request("https://guozhen.test/api/account"), env(), {});
+  assert.equal(anonymous.status, 401);
+
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("FROM user_sessions")) {
+      return [{ id: 7, email: "octo@example.com", display_name: "Octo Cat", created_at: "2026-01-01T00:00:00Z" }];
+    }
+    if (stmt.sql.includes("sum(used_this_month)")) {
+      return [{ used: 12, reset_at: "2026-12-31T00:00:00Z" }];
+    }
+    return [];
+  });
+  try {
+    const response = await worker.fetch(new Request("https://guozhen.test/api/account", {
+      headers: { Cookie: "__Host-guozhen_session=session-token" },
+    }), env(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.user.email, "octo@example.com");
+    assert.equal(body.usage.quota_monthly, 1000);
+    assert.equal(body.usage.used_this_month, 12);
+    assert.deepEqual(body.capabilities, ["profile", "rating", "apply"]);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("rating requires login and stores the value with a refreshed summary", async () => {
+  const anonymous = await worker.fetch(new Request("https://guozhen.test/api/courses/c1/rating", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value: 5 }),
+  }), env(), {});
+  assert.equal(anonymous.status, 401);
+
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("FROM user_sessions")) {
+      return [{ id: 7, email: "octo@example.com", display_name: "Octo Cat", created_at: "2026-01-01T00:00:00Z" }];
+    }
+    if (stmt.sql.startsWith("SELECT id FROM courses")) return [{ id: "c1" }];
+    if (stmt.sql.includes("avg(value)")) return [{ total: 3, average: 4.333333 }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(new Request("https://guozhen.test/api/courses/c1/rating", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: "__Host-guozhen_session=session-token" },
+      body: JSON.stringify({ value: 5 }),
+    }), env(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.my_rating, 5);
+    assert.deepEqual(body.rating, { value: 4.33, scale: 5, count: 3, source: "站内用户评分" });
+
+    const sql = mock.calls.flatMap((call) => call.body.requests.map((item) => item.stmt?.sql || ""));
+    assert.ok(sql.some((text) => text.includes("INSERT INTO course_ratings")));
+    assert.ok(sql.some((text) => text.includes("UPDATE courses SET rating_value")));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("rating rejects values outside 1-5", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("FROM user_sessions")) {
+      return [{ id: 7, email: "octo@example.com", display_name: "Octo Cat", created_at: "2026-01-01T00:00:00Z" }];
+    }
+    return [];
+  });
+  try {
+    const response = await worker.fetch(new Request("https://guozhen.test/api/courses/c1/rating", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: "__Host-guozhen_session=session-token" },
+      body: JSON.stringify({ value: 9 }),
+    }), env(), {});
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /1-5/);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("apply validates the email and stores a pending application", async () => {
+  const bad = await worker.fetch(new Request("https://guozhen.test/api/apply", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "ip-apply-bad" },
+    body: JSON.stringify({ name: "张三", contact: "not-an-email" }),
+  }), env(), {});
+  assert.equal(bad.status, 400);
+
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(new Request("https://guozhen.test/api/apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": "ip-apply-ok" },
+      body: JSON.stringify({ name: "张三", contact: "zhang@example.com", plan: "personal_free" }),
+    }), env(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.email.configured, false);
+
+    const insert = mock.calls
+      .flatMap((call) => call.body.requests)
+      .find((item) => item.stmt?.sql.includes("INSERT INTO access_applications"));
+    assert.equal(insert.stmt.args[1].value, "张三");
+    assert.equal(insert.stmt.args[2].value, "zhang@example.com");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("apply rejects an enterprise plan for a personal application", async () => {
+  const response = await worker.fetch(new Request("https://guozhen.test/api/apply", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "CF-Connecting-IP": "ip-apply-plan" },
+    body: JSON.stringify({ name: "张三", contact: "zhang@example.com", plan: "enterprise_pro" }),
+  }), env(), {});
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /个人申请不能选择企业套餐/);
 });
