@@ -1,7 +1,7 @@
 {
   "name": "guozhen-api",
   "private": true,
-  "version": "1.13.0",
+  "version": "1.13.1",
   "type": "module",
   "description": "果真Server 公开课索引的 Cloudflare Worker 只读 API",
   "scripts": {

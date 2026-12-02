@@ -629,6 +629,67 @@ test("apply validates the email and stores a pending application", async () => {
   }
 });
 
+test("apply sends an applicant receipt and an admin notice immediately", async () => {
+  const mock = mockTurso((stmt) => (
+    stmt.sql.includes("last_insert_rowid") ? [{ app_id: 42 }] : []
+  ), null, null, () => ({ status: 200 }));
+  const mailEnv = {
+    ...env(),
+    EMAIL_API_KEY: "mail-key",
+    EMAIL_FROM: "apply@guozhen.test",
+    APPLY_NOTIFY_EMAIL: "admin@guozhen.test",
+  };
+  try {
+    const response = await worker.fetch(post("/api/apply", {
+      type: "personal", name: "张三", contact: "zhang@example.com",
+      plan: "personal_free", description: "课程数据",
+    }), mailEnv, {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.app_id, 42);
+    assert.deepEqual(body.email, { configured: true, applicant_sent: true, admin_sent: true });
+    assert.equal(mock.mailCalls.length, 2);
+
+    const applicant = mock.mailCalls.find((call) => call.body.to[0] === "zhang@example.com");
+    const admin = mock.mailCalls.find((call) => call.body.to[0] === "admin@guozhen.test");
+    assert.match(applicant.body.subject, /已收到你的接入申请 #42/);
+    assert.match(applicant.body.text, /申请编号：#42/);
+    assert.match(admin.body.subject, /【新申请】#42/);
+    assert.equal(admin.body.reply_to, "zhang@example.com");
+    assert.match(admin.body.text, /用途：课程数据/);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("apply still succeeds when the applicant receipt fails", async () => {
+  const mock = mockTurso((stmt) => (
+    stmt.sql.includes("last_insert_rowid") ? [{ app_id: 43 }] : []
+  ), null, null, (url, init) => {
+    const body = JSON.parse(init.body || "{}");
+    return { status: body.to?.[0] === "admin@guozhen.test" ? 200 : 500 };
+  });
+  const mailEnv = {
+    ...env(),
+    EMAIL_API_KEY: "mail-key",
+    EMAIL_FROM: "apply@guozhen.test",
+    ADMIN_EMAILS: "admin@guozhen.test",
+  };
+  try {
+    const response = await worker.fetch(post("/api/apply", {
+      type: "personal", name: "李四", contact: "li@example.com", plan: "personal_free",
+    }), mailEnv, {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.app_id, 43);
+    assert.deepEqual(body.email, { configured: true, applicant_sent: false, admin_sent: true });
+    assert.equal(storedStatements(mock).filter((item) =>
+      item.stmt.sql.includes("INSERT INTO access_applications")).length, 1);
+  } finally {
+    mock.restore();
+  }
+});
+
 test("apply rejects an enterprise plan for a personal application", async () => {
   const response = await worker.fetch(new Request("https://guozhen.test/api/apply", {
     method: "POST",

@@ -125,9 +125,11 @@ npx wrangler secret put TURSO_TOKEN
 npx wrangler secret put OPENROUTER_API_KEY
 # 管理员邮箱（逗号分隔；只有这些邮箱能看到「申请审核」面板）
 npx wrangler secret put ADMIN_EMAILS
-# 邮箱验证码（不配则 /api/auth/email/* 返回 503，登录卡片不显示该方式）
+# 邮箱验证码 / 申请回执（不配则 /api/auth/email/* 返回 503，申请只入库不发信）
 npx wrangler secret put EMAIL_API_KEY
 npx wrangler secret put EMAIL_FROM
+# 新申请通知地址（逗号分隔；不配时退回 ADMIN_EMAILS）
+npx wrangler secret put APPLY_NOTIFY_EMAIL
 # 可选：EMAIL_PROVIDER=brevo、LOGIN_CODE_PEPPER
 npx wrangler secret put GITHUB_OAUTH_CLIENT_ID
 npx wrangler secret put GITHUB_OAUTH_CLIENT_SECRET
@@ -142,6 +144,8 @@ npm run deploy
 
 ## 行为说明
 
+- `POST /api/apply` 入库后立即给申请人发回执，并给 `APPLY_NOTIFY_EMAIL`
+  （未配置时退回 `ADMIN_EMAILS`）发新申请通知；发信失败不影响入库。
 - 搜索按 `limit` 截断到 1–500，与 Python 端一致。
 - 查询长度 ≥ 3 时走 FTS5 `MATCH`（trigram），更短的词退回 `LIKE` / `instr`，
   避免 trigram 对 1–2 字词无结果。

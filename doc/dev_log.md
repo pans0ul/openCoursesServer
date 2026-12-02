@@ -407,3 +407,19 @@
   已使用 `openeduserver.kamaday.me`；`agent.json` 的 `url` 与版本同步；
   `POST /api/apply` 实测返回 `app_id=9`，测试申请已删除。
 - **测试**：Python 126 个、Worker 79 个、E2E 40 项全通过。
+
+### 申请提交即时通知与成功页修复（1.13.1，2026-12-02）
+
+- **成功页初始可见**：`#applySuccess` 只有 `hidden` class，但 CSS 里没有对应规则，
+  打开弹窗时“申请已提交”会直接显示在表单下方。新增 `#applySuccess.hidden{display:none}`，
+  并补 `tests/test_apply_ui.py` 防止回归。
+- **提交后立即发信**：边缘版 `POST /api/apply` 入库后调用 `notifyApplication()`：
+  给申请人发确认回执，给 `APPLY_NOTIFY_EMAIL`（未配置时退回 `ADMIN_EMAILS`）发新申请通知；
+  管理员邮件带 `reply_to`，可直接回复申请人。发信失败不影响申请入库。
+- **返回结果**：`email` 现在同时返回 `configured` / `applicant_sent` / `admin_sent`；
+  成功页按实际发信结果提示，不再误报“未发送”。
+- **发布**：线上 1.13.1（Version ID `01e0c826-a4d2-417a-8971-178b73c247f2`）。
+- **线上验收**：提交测试申请返回 `app_id=10`、
+  `email={configured:true,applicant_sent:true,admin_sent:true}`；
+  申请人和管理员均收到邮件，测试记录已删除。
+- **测试**：Python 128 个、Worker 81 个全通过。

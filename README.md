@@ -241,7 +241,7 @@ POST /api/admin/applications/<id>        管理员审批 {"status":"approved"}
 
 MCP 与 A2A 使用同一个 Key：在账户页「API Key 管理」里按 Key 开通 MCP 能力，客户端连接 `/ai-mcp/streamable/mcp` 后由 `tools/list` 自动发现工具。
 
-申请审核：在 `.env` 配置 `ADMIN_EMAILS` 后，管理员登录账户页会看到「申请审核」，可直接通过/驳回并（配置 SMTP 时）自动发邮件通知申请人。
+申请审核：在 `.env` 配置 `ADMIN_EMAILS` 后，管理员登录账户页会看到「申请审核」，可直接通过/驳回并（配置 SMTP 时）自动发邮件通知申请人。提交申请时，系统会立即给申请人发确认回执，并给 `APPLY_NOTIFY_EMAIL`（边缘版未配置时退回 `ADMIN_EMAILS`）发新申请通知。
 
 ---
 

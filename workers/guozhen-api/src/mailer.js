@@ -11,12 +11,12 @@ export function mailConfigured(env) {
   return Boolean(env.EMAIL_API_KEY && env.EMAIL_FROM);
 }
 
-/** 通用纯文本发信；登录验证码与申请审核结果共用。 */
-export async function sendMail(env, email, subject, text) {
+/** 通用纯文本发信；登录验证码、申请回执与审核结果共用。 */
+export async function sendMail(env, email, subject, text, options = {}) {
   const provider = (env.EMAIL_PROVIDER || "resend").toLowerCase();
   const request = provider === "brevo"
-    ? brevoRequest(env, email, subject, text)
-    : resendRequest(env, email, subject, text);
+    ? brevoRequest(env, email, subject, text, options)
+    : resendRequest(env, email, subject, text, options);
 
   const response = await fetch(request.url, request.init);
   if (!response.ok) {
@@ -38,7 +38,7 @@ export async function sendLoginCode(env, email, code) {
   await sendMail(env, email, subject, text);
 }
 
-function resendRequest(env, email, subject, text) {
+function resendRequest(env, email, subject, text, options = {}) {
   return {
     url: "https://api.resend.com/emails",
     init: {
@@ -52,12 +52,13 @@ function resendRequest(env, email, subject, text) {
         to: [email],
         subject,
         text,
+        reply_to: options.replyTo || undefined,
       }),
     },
   };
 }
 
-function brevoRequest(env, email, subject, text) {
+function brevoRequest(env, email, subject, text, options = {}) {
   return {
     url: "https://api.brevo.com/v3/smtp/email",
     init: {
@@ -71,6 +72,7 @@ function brevoRequest(env, email, subject, text) {
         to: [{ email }],
         subject,
         textContent: text,
+        replyTo: options.replyTo ? { email: options.replyTo } : undefined,
       }),
     },
   };

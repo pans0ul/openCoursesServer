@@ -313,6 +313,77 @@ export async function handleAdminApplicationUpdate(request, env, rawId) {
   return json({ ok: true, id, status, email, note, account });
 }
 
+/** 申请通知地址：优先 APPLY_NOTIFY_EMAIL，未配置时退回 ADMIN_EMAILS。 */
+function applyNotifyEmails(env) {
+  const raw = env.APPLY_NOTIFY_EMAIL || env.ADMIN_EMAILS || "";
+  return [...new Set(raw.split(",").map((item) => item.trim()).filter(Boolean))];
+}
+
+/** 提交后立即给申请人发回执、给管理员发通知；发信失败不影响申请入库。 */
+async function notifyApplication(env, application) {
+  if (!mailConfigured(env)) {
+    return { configured: false, applicant_sent: false, admin_sent: false };
+  }
+  const planLabel = PLANS[application.plan]?.label || application.plan;
+  const applicantText = [
+    `你好 ${application.name}：`,
+    "",
+    "我们已收到你提交的「果真Server 公开课数据 API」接入申请。",
+    "",
+    `申请编号：#${application.id}`,
+    `套餐：${planLabel}`,
+    `联系邮箱：${application.contact}`,
+    `提交时间：${application.created_at}`,
+    "",
+    "我们会在 1-3 个工作日内完成审核，并通过本邮箱回复结果。",
+    "（本邮件由系统自动发送，请勿直接回复。）",
+  ].join("\n");
+
+  let applicantSent = false;
+  try {
+    await sendMail(
+      env, application.contact,
+      `【果真Server】已收到你的接入申请 #${application.id}`,
+      applicantText,
+    );
+    applicantSent = true;
+  } catch (error) {
+    console.error("application receipt failed", error?.stack || error);
+  }
+
+  const adminText = [
+    "新的 API 接入申请：",
+    "",
+    `申请编号：#${application.id}`,
+    `类型：${application.type}`,
+    `姓名/机构：${application.name}`,
+    `联系邮箱：${application.contact}`,
+    `套餐：${planLabel}`,
+    `平台：${application.platform || "（未填写）"}`,
+    `用途：${application.description || "（未填写）"}`,
+    `提交时间：${application.created_at}`,
+    "",
+    "如需跟进，可直接回复本邮件联系申请人。",
+  ].join("\n");
+
+  let adminSent = false;
+  for (const address of applyNotifyEmails(env)) {
+    try {
+      await sendMail(
+        env, address,
+        `【新申请】#${application.id} ${application.name} · ${planLabel}`,
+        adminText,
+        { replyTo: application.contact },
+      );
+      adminSent = true;
+    } catch (error) {
+      console.error("application admin notice failed", error?.stack || error);
+    }
+  }
+
+  return { configured: true, applicant_sent: applicantSent, admin_sent: adminSent };
+}
+
 export async function handleApply(request, env) {
   if (applyRateLimited(clientIp(request))) {
     return json({ error: "提交太频繁，请稍后再试" }, 429);
@@ -347,23 +418,38 @@ export async function handleApply(request, env) {
 
   const now = new Date().toISOString();
   const applicant = await currentUser(request, env).catch(() => null);
+  const safeName = name.slice(0, 80);
   const [, idRows] = await turso(env, [
     {
       sql: `INSERT INTO access_applications(type,name,contact,platform,api_endpoint,description,
               plan,status,created_at,user_id)
             VALUES(?,?,?,?,?,?,?,'pending',?,?)`,
-      args: [type, name.slice(0, 80), contact, platform, endpoint, description, plan, now,
+      args: [type, safeName, contact, platform, endpoint, description, plan, now,
         applicant?.id ?? null],
     },
     { sql: "SELECT last_insert_rowid() AS app_id" },
   ]);
 
+  const appId = Number(idRows[0]?.app_id || 0) || null;
+  const email = await notifyApplication(env, {
+    id: appId ?? 0,
+    type,
+    name: safeName,
+    contact,
+    platform,
+    description,
+    plan,
+    created_at: now,
+  });
+
   return json({
     ok: true,
-    app_id: Number(idRows[0]?.app_id || 0) || null,
-    message: "申请已提交，审核结果会通过邮件通知。",
+    app_id: appId,
+    message: email.applicant_sent
+      ? "申请已提交，确认邮件已发送至该邮箱。"
+      : "申请已提交，审核结果会通过邮件通知。",
     plan: PLANS[plan],
-    email: { configured: mailConfigured(env), applicant_sent: false },
+    email,
   });
 }
 
