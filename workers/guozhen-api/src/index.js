@@ -19,10 +19,10 @@ import { handleOAuthCallback, handleOAuthStart, oauthProviders } from "./oauth.j
 import { corsHeaders, ftsQuery, json, parseLimit, timestamp } from "./shared.js";
 import { turso } from "./turso.js";
 
-const SERVER_VERSION = "1.7.0";
+const SERVER_VERSION = "1.7.1";
 const PROJECT = "GuozhenServer";
 const SEARCH_RATE_LIMIT = 120;
-const OAUTH_PROVIDER_IDS = ["github", "google"];
+const OAUTH_PROVIDER_IDS = ["github", "google", "wechat"];
 
 const STATIC_REWRITES = {
   "/": "/index.html",

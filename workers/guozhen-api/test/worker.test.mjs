@@ -11,7 +11,7 @@ function mockTurso(handler, llm = null, oauth = null) {
   const oauthCalls = [];
   globalThis.fetch = async (url, init = {}) => {
     const href = String(url);
-    if (oauth && (href.includes("github.com") || href.includes("googleapis.com"))) {
+    if (oauth && (href.includes("github.com") || href.includes("googleapis.com") || href.includes("weixin.qq.com"))) {
       oauthCalls.push({ url: href, body: String(init.body || "") });
       const result = oauth(href, init) || {};
       return new Response(JSON.stringify(result.body ?? {}), {
@@ -432,6 +432,11 @@ test("github callback creates the user, links the identity and sets a session", 
     assert.equal(callback.status, 302);
     assert.equal(callback.headers.get("Location"), "https://guozhen.test/account");
     assert.match(cookieHeader(callback, "__Host-guozhen_session"), /^__Host-guozhen_session=[A-Za-z0-9_-]{20,}$/);
+    // 会话 cookie 与清理 state 的 cookie 必须是两条独立的 Set-Cookie，逗号拼接会被浏览器整条丢弃
+    assert.deepEqual(
+      callback.headers.getSetCookie().map((item) => item.split("=")[0]),
+      ["__Host-guozhen_session", "__Host-guozhen_oauth_state"],
+    );
 
     const sql = mock.calls.flatMap((call) => call.body.requests.map((item) => item.stmt?.sql || ""));
     assert.ok(sql.some((text) => text.includes("INSERT INTO users")));
@@ -615,4 +620,103 @@ test("auth providers endpoint rejects non-GET", async () => {
     body: "{}",
   }), env(), {});
   assert.equal(response.status, 405);
+});
+
+
+// ── 微信登录 ─────────────────────────────────────────────────────────────
+
+function wechatEnv() {
+  return {
+    ...env(),
+    WECHAT_OAUTH_APP_ID: "wx-app",
+    WECHAT_OAUTH_APP_SECRET: "wx-secret",
+  };
+}
+
+test("wechat login start uses appid and the wechat_redirect fragment", async () => {
+  const response = await worker.fetch(
+    new Request("https://guozhen.test/api/auth/wechat/start"), wechatEnv(), {});
+  assert.equal(response.status, 302);
+
+  const location = new URL(response.headers.get("Location"));
+  assert.equal(`${location.origin}${location.pathname}`, "https://open.weixin.qq.com/connect/qrconnect");
+  assert.equal(location.hash, "#wechat_redirect");
+  assert.equal(location.searchParams.get("appid"), "wx-app");
+  assert.equal(location.searchParams.get("scope"), "snsapi_login");
+  assert.equal(location.searchParams.get("redirect_uri"), "https://guozhen.test/api/auth/wechat/callback");
+  assert.match(cookieHeader(response, "__Host-guozhen_oauth_state"), /^__Host-guozhen_oauth_state=wechat%3A/);
+});
+
+test("wechat is listed as a provider only when both secrets exist", async () => {
+  const without = await worker.fetch(
+    new Request("https://guozhen.test/api/auth/providers"), oauthEnv(), {});
+  assert.deepEqual(await without.json(), { providers: ["github"] });
+
+  const withWechat = await worker.fetch(
+    new Request("https://guozhen.test/api/auth/providers"), wechatEnv(), {});
+  assert.deepEqual(await withWechat.json(), { providers: ["wechat"] });
+});
+
+test("wechat callback creates a user keyed by unionid", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("FROM users") && stmt.sql.includes("ORDER BY id DESC")) return [{ id: 9 }];
+    return [];
+  }, null, (url) => {
+    if (url.includes("sns/oauth2/access_token")) {
+      return { body: { access_token: "wx-token", openid: "openid-1" } };
+    }
+    if (url.includes("sns/userinfo")) {
+      return { body: { openid: "openid-1", unionid: "union-1", nickname: "微信用户A" } };
+    }
+    return { body: {} };
+  });
+  try {
+    const start = await worker.fetch(
+      new Request("https://guozhen.test/api/auth/wechat/start"), wechatEnv(), {});
+    const stateCookie = cookieHeader(start, "__Host-guozhen_oauth_state");
+    const state = decodeURIComponent(stateCookie.split("=")[1]).split(":")[1];
+
+    const callback = await worker.fetch(new Request(
+      `https://guozhen.test/api/auth/wechat/callback?code=wx-code&state=${state}`,
+      { headers: { Cookie: stateCookie } },
+    ), wechatEnv(), {});
+
+    assert.equal(callback.status, 302);
+    assert.equal(callback.headers.get("Location"), "https://guozhen.test/account");
+    assert.equal(callback.headers.getSetCookie().length, 2);
+
+    const requests = mock.calls.flatMap((call) => call.body.requests);
+    const identity = requests.find((item) => item.stmt?.sql.includes("INSERT OR IGNORE INTO oauth_identities"));
+    assert.equal(identity.stmt.args[0].value, "wechat");
+    assert.equal(identity.stmt.args[1].value, "union-1");
+
+    const user = requests.find((item) => item.stmt?.sql.includes("INSERT INTO users"));
+    assert.equal(user.stmt.args[0].value, "wechat-union-1@users.noreply.local");
+    assert.equal(user.stmt.args[1].value, "微信用户A");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("wechat callback surfaces a failed token exchange as a login error", async () => {
+  const mock = mockTurso(() => [], null, () => ({
+    body: { errcode: 40029, errmsg: "invalid code" },
+  }));
+  try {
+    const start = await worker.fetch(
+      new Request("https://guozhen.test/api/auth/wechat/start"), wechatEnv(), {});
+    const stateCookie = cookieHeader(start, "__Host-guozhen_oauth_state");
+    const state = decodeURIComponent(stateCookie.split("=")[1]).split(":")[1];
+
+    const callback = await worker.fetch(new Request(
+      `https://guozhen.test/api/auth/wechat/callback?code=bad&state=${state}`,
+      { headers: { Cookie: stateCookie } },
+    ), wechatEnv(), {});
+
+    assert.equal(callback.status, 302);
+    assert.equal(callback.headers.get("Location"), "https://guozhen.test/account?error=oauth");
+    assert.equal(mock.calls.length, 0);
+  } finally {
+    mock.restore();
+  }
 });

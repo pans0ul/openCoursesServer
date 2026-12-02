@@ -16,6 +16,7 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 | `GET /api/auth/github/start` | GitHub OAuth 登录入口（302 到 GitHub） |
 | `GET /api/auth/github/callback` | GitHub 回调，换 token → 建会话 → 302 回 `/account` |
 | `GET /api/auth/google/start` · `callback` | Google 登录（未配置密钥时返回 503） |
+| `GET /api/auth/wechat/start` · `callback` | 微信扫码登录（未配置 appid 时返回 503；无邮箱，按 unionid 独立建号） |
 | `POST /api/auth/logout` | 退出登录，删除会话行 |
 | `GET /api/account` | 当前用户、额度与 API Key 列表 |
 | `POST /api/courses/<id>/rating` | 站内评分 1–5（需登录） |
@@ -31,6 +32,8 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 - 第三方 `access_token` **不落库**，只用来读一次用户资料。
 - 会话 token 随机 32 字节，库里只存 SHA-256（`user_sessions.token_hash`）。
 - 老用户按**已验证邮箱**自动绑定（`users.email` 大小写不敏感匹配）。
+- 微信不返回邮箱，只能按 `unionid`/`openid` 独立建号，无法与邮箱账号合并。
+- 多个 `Set-Cookie` 必须逐条 append；逗号拼进一个头会被浏览器整条丢弃（登录后又回登录页）。
 - 第三方身份存 `oauth_identities(provider, subject, user_id, ...)`。
 
 ## 线上实例
@@ -76,6 +79,9 @@ npx wrangler secret put GITHUB_OAUTH_CLIENT_SECRET
 # Google 登录（已配置；不配则 /api/auth/google/start 返回 503）
 npx wrangler secret put GOOGLE_OAUTH_CLIENT_ID
 npx wrangler secret put GOOGLE_OAUTH_CLIENT_SECRET
+# 微信扫码登录（微信开放平台「网站应用」，需企业认证）
+npx wrangler secret put WECHAT_OAUTH_APP_ID
+npx wrangler secret put WECHAT_OAUTH_APP_SECRET
 npm run deploy
 ```
 
