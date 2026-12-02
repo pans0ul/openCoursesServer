@@ -270,7 +270,7 @@
   API Key / 会话 / OAuth 身份一并删除，备份在 `data/backups/`（已 gitignore）；下次 OAuth
   登录会按邮箱重新建号。
 
-### 修复 OAuth 登录后仍显示登录页 + 新增微信登录（1.7.1，2026-12-02）
+### 修复 OAuth 登录后仍显示登录页（1.7.1，2026-12-02）
 
 - **根因**：回调同时要写「会话 cookie」和「清理 state cookie」，代码把两条 `Set-Cookie`
   用 `", "` 拼成一条。浏览器不解析逗号拼接的 `Set-Cookie`，导致整条被丢弃；
@@ -278,9 +278,7 @@
   表现就是「登录成功后又回到登录页」。
 - **修复**：改用 `Headers.append("Set-Cookie", ...)` 逐条下发，并加回归测试断言
   `getSetCookie()` 返回两条。
-- **微信登录**：新增 `wechat` provider，走微信开放平台「网站应用」扫码登录
-  （`open.weixin.qq.com/connect/qrconnect`，参数名是 `appid`，URL 需带 `#wechat_redirect`）。
-  微信不返回邮箱，只能按 `unionid`/`openid` 建独立账号
-  （`wechat-<unionid>@users.noreply.local`），无法与邮箱账号自动绑定。
-  未配置 `WECHAT_OAUTH_APP_ID/SECRET` 时接口返回 503，登录卡片不显示微信按钮。
+- **微信登录（已放弃）**：曾实现 `wechat` provider（`qrconnect` + `appid` + `#wechat_redirect`），
+  但微信「网站应用」需要企业主体认证，且通常要求域名 ICP 备案，当前 Cloudflare 域名不满足，
+  已移除代码。
 - **测试**：Worker 31 个（新增微信开始/回调/token 失败/供应商列表 4 个），Python 117 个全通过。

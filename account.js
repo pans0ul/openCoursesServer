@@ -33,7 +33,6 @@ const ACCOUNT_EN = {
   '正在加载登录方式…': 'Loading sign-in options…',
   '用 GitHub 登录': 'Continue with GitHub',
   '用 Google 登录': 'Continue with Google',
-  '用微信登录': 'Continue with WeChat',
   '登录已过期，请重新点击登录按钮。': 'Sign-in expired. Please try again.',
   '第三方登录失败，请稍后重试。': 'Sign-in failed. Please try again later.',
   '登录失败，请重试。': 'Sign-in failed. Please retry.',
