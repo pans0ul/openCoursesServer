@@ -26,8 +26,8 @@ YOUTUBE_API_KEY=...
 OPENROUTER_API_KEY=sk-or-v1-...
 
 # 域名与对外地址（A2A Card / MCP 配置里会用到）
-SITE_PUBLIC_URL=https://guozhen.kamaday.com
-MCP_PUBLIC_URL=https://guozhen.kamaday.com/ai-mcp/streamable/mcp
+SITE_PUBLIC_URL=https://openeduserver.kamaday.me
+MCP_PUBLIC_URL=https://openeduserver.kamaday.me/ai-mcp/streamable/mcp
 
 # 申请接入邮件（不配则申请只入库、不发信）
 SMTP_HOST=smtp.qq.com
@@ -64,7 +64,7 @@ journalctl -u guozhen -f
 sudo cp deploy/nginx.conf.example /etc/nginx/sites-available/guozhen.conf
 sudo ln -s /etc/nginx/sites-available/guozhen.conf /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d guozhen.kamaday.com
+sudo certbot --nginx -d openeduserver.kamaday.me
 ```
 
 **必须**转发 `X-Forwarded-Proto` 和 `X-Forwarded-Host`，否则 A2A Card / MCP 配置里的地址会退化成 `http://`。
@@ -86,7 +86,7 @@ sudo certbot --nginx -d guozhen.kamaday.com
 ## 5. 验收
 
 ```bash
-curl -fsS https://guozhen.kamaday.com/api/health | python3 -m json.tool
+curl -fsS https://openeduserver.kamaday.me/api/health | python3 -m json.tool
 ```
 
 期望看到：
@@ -94,7 +94,7 @@ curl -fsS https://guozhen.kamaday.com/api/health | python3 -m json.tool
 ```json
 {
   "ok": true,
-  "version": "1.6.0",
+  "version": "1.7.0",
   "started_at": "...",
   "account_quota_monthly": 1000,
   "email_configured": true

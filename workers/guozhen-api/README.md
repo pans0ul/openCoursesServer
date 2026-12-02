@@ -34,6 +34,11 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 | `POST /api/apply` | 接入申请，写入 `access_applications` |
 | 其他路径 | 静态页面（`index.html`、`app.js`、`logos/` 等） |
 
+字幕检索结果额外返回 `video_url` / `page_index` / `part_title`：B站多分P课程的
+`video_url` 会带 `?p=分P序号`，客户端可直接把时间戳拼到该链接。`course_videos`
+表由 `scripts/backfill_bilibili_parts.py` 生成、`scripts/sync_video_parts_turso.py`
+同步；发布顺序见 `doc/release.md`。
+
 前端使用的接口已全部迁移。源站仍保留几个前端未调用的只读接口
 （`/api/taxonomy`、`/api/coverage`、`/api/plans`、`/api/admin/summary`），
 以及密码注册/登录（边缘版用 OAuth + 邮箱验证码替代）。

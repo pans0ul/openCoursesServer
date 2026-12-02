@@ -6,4 +6,4 @@ Disallow: /ai-mcp/
 Disallow: /account
 
 # 课程索引与关于页可被收录
-Sitemap: https://guozhen.kamaday.com/sitemap.xml
+Sitemap: https://openeduserver.kamaday.me/sitemap.xml

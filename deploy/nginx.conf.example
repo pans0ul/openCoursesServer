@@ -16,7 +16,7 @@
 
 server {
     listen 80;
-    server_name guozhen.kamaday.com;
+    server_name openeduserver.kamaday.me;
 
     # certbot HTTP-01 需要保持明文可达；其余请求跳 HTTPS
     location /.well-known/acme-challenge/ {
@@ -30,14 +30,14 @@ server {
 
 server {
     listen 443 ssl http2;
-    server_name guozhen.kamaday.com;
+    server_name openeduserver.kamaday.me;
 
     # 方式 A：Cloudflare Origin Certificate
     ssl_certificate     /etc/ssl/guozhen/origin.pem;
     ssl_certificate_key /etc/ssl/guozhen/origin.key;
     # 方式 B：Let's Encrypt
-    # ssl_certificate     /etc/letsencrypt/live/guozhen.kamaday.com/fullchain.pem;
-    # ssl_certificate_key /etc/letsencrypt/live/guozhen.kamaday.com/privkey.pem;
+    # ssl_certificate     /etc/letsencrypt/live/openeduserver.kamaday.me/fullchain.pem;
+    # ssl_certificate_key /etc/letsencrypt/live/openeduserver.kamaday.me/privkey.pem;
 
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_session_cache shared:SSL:10m;

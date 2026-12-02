@@ -242,6 +242,12 @@ CPU 开销可以忽略，也不需要改动老用户的密码哈希。
 套餐字段 `users.account_type` / `users.plan` / `access_applications.user_id`
 由 `python3 scripts/migrate_plans_turso.py` 添加（幂等）。
 
+B站分P映射表 `course_videos(course_id,video_id,page_index,part_title)`：
+旧库先跑 `python3 scripts/backfill_bilibili_parts.py` 补本地映射，
+再跑 `python3 scripts/sync_video_parts_turso.py` 建表并同步到 Turso（幂等）。
+新抓取 B站字幕时 `ingest_bilibili.py` 会自动写入。搜索返回的 `video_url`
+会带 `?p=分P序号`，避免多分P课程跳到第 1 P。
+
 ## 9. 数据更新
 
 改完源站数据库后的同步顺序：

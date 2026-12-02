@@ -36,8 +36,8 @@ python3 scripts/server.py
 | `YOUTUBE_API_KEY` | YouTube 搜索和播放列表 | [console.cloud.google.com](https://console.cloud.google.com) → 启用 YouTube Data API v3 → 创建 API 密钥 |
 | `OPENROUTER_API_KEY` | Agent 问答（可选） | [openrouter.ai](https://openrouter.ai) → 创建 API Key；未配置时 Agent 只返回提示 |
 | `OPENROUTER_FALLBACK_MODELS` | 主模型 429/5xx 时依次重试的备用模型 | 逗号分隔的模型 ID |
-| `SITE_PUBLIC_URL` | A2A Card 使用的站点根地址 | 如 `https://guozhen.kamaday.com`；留空按请求 Host 推断 |
-| `MCP_PUBLIC_URL` | MCP 客户端看到的服务地址 | 如 `https://guozhen.kamaday.com/ai-mcp/streamable/mcp` |
+| `SITE_PUBLIC_URL` | A2A Card 使用的站点根地址 | 如 `https://openeduserver.kamaday.me`；留空按请求 Host 推断 |
+| `MCP_PUBLIC_URL` | MCP 客户端看到的服务地址 | 如 `https://openeduserver.kamaday.me/ai-mcp/streamable/mcp` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASSWORD` / `SMTP_FROM` | 申请接入通知邮件 | 邮箱服务商的 SMTP 信息（QQ/163 需授权码） |
 | `APPLY_NOTIFY_EMAIL` | 新申请通知的管理员邮箱 | 你的邮箱 |
 | `ADMIN_EMAILS` | 管理员邮箱（逗号分隔） | 登录后账户页出现「申请审核」栏目 |
@@ -63,7 +63,13 @@ python3 scripts/ingest_bilibili.py --bvids BV1xxxx BV1yyyy   # 指定 BV 号
 # 刷新已收录视频的播放、点赞、评论数据
 python3 scripts/ingest_youtube.py --refresh-stats
 python3 scripts/ingest_bilibili.py --refresh-stats
+
+# 旧库补齐 B站分P映射（新抓取会自动写入）
+python3 scripts/backfill_bilibili_parts.py
 ```
+
+搜索命中会返回 `video_url`：B站多分P课程自动带上 `?p=分P序号`，
+点击时间戳可落到正确分P；没有映射时回退到课程根链接。
 
 YouTube 公开统计数据需要至少每 30 天刷新一次；这些数据按单个视频展示，不跨视频汇总。课程星级只展示平台真实评分及其来源，不从播放量或点赞数推算。
 
@@ -88,6 +94,8 @@ python3 scripts/transcribe_audio.py \
 ---
 
 ## 如何贡献
+
+完整的数据标准、JSONL 字段、检查命令和 PR 约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
 
 ### 方式一：推荐课程（零门槛）
 
@@ -181,6 +189,8 @@ python3 scripts/ingest.py --courses course_metadata.jsonl
 | `course.access_type` | `free` / `paid` / `unknown` | 课程内容收费状态；付费课程会被拒绝导入 |
 | `course.rating` | 对象 | 可选评分汇总：`value`、`scale`、`count`、`source`、`checked_at` |
 | `video_id` | 字符串 | 视频唯一标识（同一课程不同分P用不同 ID） |
+| `page_index` | 整数 | B站分P序号，从 1 开始；与 `video_id` 配套 |
+| `part_title` | 字符串 | B站分P标题，用于展示和核对跳转落点 |
 | `start_ms` | 整数 | 字幕开始时间（毫秒） |
 | `end_ms` | 整数 | 字幕结束时间（毫秒） |
 | `text` | 字符串 | 字幕文字 |
@@ -207,6 +217,10 @@ python3 scripts/ingest.py --courses course_metadata.jsonl
 | `POST /a2a/tasks/send` | A2A 遗留 REST 入口（保留兼容） |
 | `POST /ai-mcp/streamable/mcp` | 标准 MCP（Streamable HTTP / JSON-RPC 2.0，`x-api-key`） |
 
+字幕检索结果包含 `video_url`、`page_index`、`part_title`。B站多分P课程的
+`video_url` 会自动带上 `?p=分P序号`，客户端在链接后追加时间参数即可跳到正确位置；
+没有分P映射时 `video_url` 回退为课程根链接。
+
 ### 账号与 API key
 
 网页右上角可注册或登录邮箱账号。登录会设置 30 天的 HttpOnly 会话 Cookie；注册不需要审核。每个账号最多创建 10 个 API key。完整 key 只在创建时显示一次，可在账户面板查看用量并撤销。
@@ -231,6 +245,13 @@ MCP 与 A2A 使用同一个 Key：在账户页「API Key 管理」里按 Key 开
 
 ---
 
+## 合作与支持
+
+项目当前需要的资源、合作方式、边界和接入流程见 [doc/partnership.md](doc/partnership.md)。
+优先通过 GitHub Issue（标题以 `[合作]` 开头）或站点「申请接入」联系。
+
+---
+
 ## 部署
 
 两种方式，按需要选：
@@ -239,6 +260,8 @@ MCP 与 A2A 使用同一个 Key：在账户页「API Key 管理」里按 Key 开
 - **Cloudflare Workers + Turso（搜索 + Agent + 账户）**：搜索、Agent 问答、OAuth 登录、
   评分与申请跑边缘，数据放 Turso，线上 `https://openeduserver.kamaday.me`，
   见 `doc/turso.md` 和 `workers/guozhen-api/README.md`
+
+发布前检查、数据库迁移顺序、回滚和监控见 [doc/release.md](doc/release.md)。
 
 > 源站静态服务只允许站点页面与 `logos/`，`.env`、`config.py`、数据库和源码不会被下载。
 

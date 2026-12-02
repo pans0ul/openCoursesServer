@@ -374,3 +374,36 @@
 - **前端**：账户概览新增「套餐」一行，显示套餐名与个人/企业类型；额度条读取套餐额度。
 - **测试**：Worker 78 个（新增 8 个覆盖套餐额度/QPS/Key 上限、额度校验、
   审批写回、登录补发与不覆盖），Python 117 个全通过。
+
+### B站分P跳转、申请回执与发布文档（1.13.0，2026-12-02）
+
+- **B站分P映射**：新增 `course_videos(course_id,video_id,page_index,part_title)`，
+  `ingest_bilibili.py` 抓取时自动写入；旧库用 `scripts/backfill_bilibili_parts.py`
+  补齐，本次本地补齐 56 门课程 / 3,011 个分P。
+- **跳转链接**：字幕检索结果新增 `video_url` / `page_index` / `part_title`；
+  B站多分P自动拼 `?p=N`，前端字幕区、Agent 引用、MCP、A2A 全部改用 `video_url`。
+  没有映射时回退课程根链接，不影响旧数据。
+- **申请接入回执**：边缘版 `POST /api/apply` 返回 `app_id`（`last_insert_rowid()`），
+  前端成功页不再显示 `#undefined`；邮件提示区分「已配置、待审核通知」与「未配置」。
+- **域名统一**：`terms.html` / `privacy.html` / `robots.txt` / `sitemap.xml`、
+  `README.md`、`doc/deploy.md`、`.env.example`、`deploy/nginx.conf.example`
+  与测试里的 `guozhen.kamaday.com` 统一为 `openeduserver.kamaday.me`；
+  `doc/dev_log.md` 的历史记录保留原域名。
+- **贡献流程**：新增 `CONTRIBUTING.md` 与 `.github/pull_request_template.md`，
+  补充免费课程、授权、时间戳、多分P、JSONL 字段和 PR 验收规则。
+- **合作材料**：新增 `doc/partnership.md`，列出当前指标、资源缺口、合作方式、
+  边界和接入流程。
+- **发布与运维**：新增 `doc/release.md`（备份、迁移顺序、部署、验收、回滚、监控）
+  与 `scripts/check_health.py`（cron / 外部监控可调用）；Turso 备份使用
+  `turso db shell <db> .dump`。
+- **数据同步**：`scripts/export_for_turso.py` 导出 `course_videos`；
+  `scripts/sync_video_parts_turso.py` 可幂等建表并只同步分P映射，
+  避免为一次字段变更重导 159 万行字幕。
+- **发布**：先用 `scripts/backup_turso.py` 备份 schema 与账户/课程/申请等小表
+  （238 行，跳过未改动的 159 万行字幕）；`sync_video_parts_turso.py` 在 Turso
+  建 `course_videos` 并写入 3,011 条映射；`wrangler deploy` 发布 1.13.0。
+- **线上验收**：`/api/health` 返回 1.13.0 / 217 门 / 1,588,155 条；
+  `q=哈喽大家好` 返回 `video_url=...?p=15`；`/terms`、`/robots.txt`、`/sitemap.xml`
+  已使用 `openeduserver.kamaday.me`；`agent.json` 的 `url` 与版本同步；
+  `POST /api/apply` 实测返回 `app_id=9`，测试申请已删除。
+- **测试**：Python 126 个、Worker 79 个、E2E 40 项全通过。
