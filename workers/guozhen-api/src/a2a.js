@@ -96,7 +96,7 @@ async function authorize(request, env, route) {
   if (!qpsAllow(key.id, "a2a", key.qps)) {
     return { error: json({ error: "请求过于频繁（超出 QPS 限制）" }, 429) };
   }
-  if (quotaExhausted(await accountUsed(env, key.user_id))) {
+  if (quotaExhausted(await accountUsed(env, key.user_id), key.owner_plan)) {
     return { error: json({ error: "本月额度已用完" }, 429) };
   }
   await chargeUsage(env, key, "api", route);

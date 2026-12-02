@@ -162,7 +162,7 @@ const ACCOUNT_EN = {
   '已更新（未发送邮件）': 'Updated (email not sent)',
   '个人免费版': 'Personal Free', '企业免费版': 'Enterprise Free',
   '企业专业版': 'Enterprise Pro', '企业旗舰版': 'Enterprise Scale',
-  '个人': 'Personal', '企业': 'Enterprise',
+  '个人': 'Personal', '企业': 'Enterprise', '套餐': 'Plan',
   'REST API': 'REST API', '近': 'Last', '天': 'days',
 };
 
@@ -527,6 +527,8 @@ function renderOverview() {
     ? `${t('所有 Key 共享')} · ${t('额度重置：')}${day(usage.reset_at)}`
     : `${t('所有 Key 共享')} · ${t('额度重置：')}—`;
   $('#ovKeys').textContent = number(keys.length);
+  const maxKeys = Number(user.max_keys || 10);
+  $('#ovKeysHint').textContent = language === 'en' ? `Up to ${number(maxKeys)}` : `最多 ${number(maxKeys)} 个`;
   const mcpOn = hasCapability('mcp');
   const enabled = new Set(keys.flatMap(key => key.mcp_capabilities || []));
   $('#ovCaps').textContent = mcpOn
@@ -535,6 +537,7 @@ function renderOverview() {
   $('#ovName').textContent = user.display_name;
   $('#ovEmail').textContent = user.email;
   $('#ovCreated').textContent = day(user.created_at);
+  $('#ovPlan').textContent = `${t(user.plan_label || '个人免费版')} · ${t(user.account_type === 'enterprise' ? '企业' : '个人')}`;
   $('#ovResetAt').textContent = usage.reset_at ? day(usage.reset_at) : '—';
   $('#ovQuotaRule').textContent = `${number(quota)} ${t('次/月')} · ${t('所有 API Key 共享')}`;
   const caps = state.account.capabilities;

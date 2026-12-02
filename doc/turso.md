@@ -223,6 +223,10 @@ A2A `/a2a` 与 Agent 名片。前端使用的接口已全部在边缘。
 
 申请审核的邮件通知复用 Resend/Brevo 的 HTTP API（Workers 不能 SMTP），
 未配置 `EMAIL_API_KEY` / `EMAIL_FROM` 时只更新状态、不发信。
+
+套餐（个人/企业）由 `users.plan` 决定，边缘版按 `src/plans.js` 执行额度、QPS
+与 Key 上限；审批通过时写回账号和现有 Key。源站仍沿用个人免费额度，
+套餐限制目前只在 Worker 生效。
 MCP 采用无状态 Streamable HTTP（不签发 session），每个请求独立用 `x-api-key`
 鉴权，因此不再需要长连接状态存储；A2A 同样只支持非流式任务。
 
@@ -234,7 +238,9 @@ MCP 采用无状态 Streamable HTTP（不签发 session），每个请求独立�
 CPU 开销可以忽略，也不需要改动老用户的密码哈希。
 
 `oauth_identities` 表由 `python3 scripts/migrate_oauth_turso.py` 创建（幂等）；
-邮箱验证码表 `login_codes` 由 `python3 scripts/migrate_email_login_turso.py` 创建（幂等）。
+邮箱验证码表 `login_codes` 由 `python3 scripts/migrate_email_login_turso.py` 创建（幂等）；
+套餐字段 `users.account_type` / `users.plan` / `access_applications.user_id`
+由 `python3 scripts/migrate_plans_turso.py` 添加（幂等）。
 
 ## 9. 数据更新
 

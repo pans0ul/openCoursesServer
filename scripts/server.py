@@ -174,9 +174,10 @@ def _initialize_database(db):
             platform TEXT DEFAULT '',
             api_endpoint TEXT DEFAULT '',
             description TEXT DEFAULT '',
-            plan TEXT DEFAULT 'free',
+            plan TEXT DEFAULT 'personal_free',
             status TEXT DEFAULT 'pending',
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            user_id INTEGER
         );
         CREATE TABLE IF NOT EXISTS api_keys (
             key TEXT PRIMARY KEY,
@@ -193,7 +194,9 @@ def _initialize_database(db):
             email TEXT NOT NULL UNIQUE,
             display_name TEXT NOT NULL,
             password_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            account_type TEXT NOT NULL DEFAULT 'personal',
+            plan TEXT NOT NULL DEFAULT 'personal_free'
         );
         CREATE TABLE IF NOT EXISTS user_sessions (
             token_hash TEXT PRIMARY KEY,

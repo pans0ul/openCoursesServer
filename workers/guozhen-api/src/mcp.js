@@ -203,7 +203,7 @@ async function processMessage(request, env, payload) {
     if (!qpsAllow(key.id, `mcp:${name}`, key.qps)) {
       return rpcError(id, -32004, "rate limited (QPS)", 429);
     }
-    if (quotaExhausted(await accountUsed(env, key.user_id))) {
+    if (quotaExhausted(await accountUsed(env, key.user_id), key.owner_plan)) {
       return rpcError(id, -32004, "monthly quota exhausted", 429);
     }
 

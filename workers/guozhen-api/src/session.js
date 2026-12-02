@@ -59,7 +59,7 @@ export async function currentUser(request, env) {
   const token = parseCookies(request)[sessionCookieName(request)];
   if (!token) return null;
   const [rows] = await turso(env, [{
-    sql: `SELECT u.id,u.email,u.display_name,u.created_at
+    sql: `SELECT u.id,u.email,u.display_name,u.created_at,u.plan,u.account_type
           FROM user_sessions s JOIN users u ON u.id=s.user_id
           WHERE s.token_hash=? AND s.expires_at>?`,
     args: [await sha256Hex(token), new Date().toISOString()],

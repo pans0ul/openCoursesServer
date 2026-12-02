@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 
 import worker from "../src/index.js";
+import { findOrCreateUserByEmail } from "../src/users.js";
 
 /** 拦截 Worker 对 Turso / OpenRouter / OAuth 的 fetch，并按语句或提示返回预置结果。 */
 function mockTurso(handler, llm = null, oauth = null, mail = null) {
@@ -970,7 +971,7 @@ test("usage stats clamp the range and require a session", async () => {
 
 test("a bearer key is validated, counted and recorded on public api calls", async () => {
   const mock = mockTurso((stmt) => {
-    if (stmt.sql.includes("WHERE secret_hash=?")) {
+    if (stmt.sql.includes("secret_hash=?")) {
       return [{
         id: "k1", user_id: 7, used_this_month: 3, quota_monthly: 1000, qps: 2,
         reset_at: "2099-01-01T00:00:00.000Z",
@@ -1013,7 +1014,7 @@ test("an unknown bearer key is rejected before the search runs", async () => {
 
 test("a key over the monthly account quota is refused", async () => {
   const mock = mockTurso((stmt) => {
-    if (stmt.sql.includes("WHERE secret_hash=?")) {
+    if (stmt.sql.includes("secret_hash=?")) {
       return [{
         id: "k1", user_id: 7, used_this_month: 900, quota_monthly: 1000, qps: 2,
         reset_at: "2099-01-01T00:00:00.000Z",
@@ -1066,7 +1067,7 @@ function keyRow(extra = {}) {
 
 function mcpMock(capabilities = ["search_courses"], handler = () => []) {
   return mockTurso((stmt) => {
-    if (stmt.sql.includes("WHERE secret_hash=?")) {
+    if (stmt.sql.includes("secret_hash=?")) {
       return [keyRow({ mcp_capabilities: JSON.stringify(capabilities) })];
     }
     if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 0 }];
@@ -1269,7 +1270,7 @@ test("a2a requires x-api-key", async () => {
 
 test("a2a message/send answers course questions and records usage", async () => {
   const mock = mockTurso((stmt) => {
-    if (stmt.sql.includes("WHERE secret_hash=?")) return [keyRow()];
+    if (stmt.sql.includes("secret_hash=?")) return [keyRow()];
     if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 0 }];
     if (stmt.sql.includes("c.title LIKE")) {
       return [{
@@ -1310,7 +1311,7 @@ test("a2a message/send answers course questions and records usage", async () => 
 
 test("a2a legacy tasks/send endpoint returns a task", async () => {
   const mock = mockTurso((stmt) => {
-    if (stmt.sql.includes("WHERE secret_hash=?")) return [keyRow()];
+    if (stmt.sql.includes("secret_hash=?")) return [keyRow()];
     if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 0 }];
     if (stmt.sql.includes("c.title LIKE")) return [];
     if (stmt.sql.includes("FROM subtitle_search f")) return [];
@@ -1334,7 +1335,7 @@ test("a2a legacy tasks/send endpoint returns a task", async () => {
 
 test("a2a rejects an unknown JSON-RPC method", async () => {
   const mock = mockTurso((stmt) => {
-    if (stmt.sql.includes("WHERE secret_hash=?")) return [keyRow({ id: "k-a2a-method" })];
+    if (stmt.sql.includes("secret_hash=?")) return [keyRow({ id: "k-a2a-method" })];
     if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 0 }];
     return [];
   });
@@ -1589,6 +1590,202 @@ test("admin review forbids non-admin accounts", async () => {
     }), adminEnv(), {});
     assert.equal(response.status, 403);
     assert.ok(!storedStatements(mock).some((item) => item.stmt.sql.includes("UPDATE access_applications")));
+  } finally {
+    mock.restore();
+  }
+});
+
+// ── 套餐权益 ────────────────────────────────────────────────────────────
+
+function planUser(stmt, plan) {
+  if (stmt.sql.includes("FROM user_sessions")) {
+    return [{
+      id: 7, email: "octo@example.com", display_name: "Octo Cat",
+      created_at: "2026-01-01T00:00:00Z", plan, account_type: plan.startsWith("enterprise") ? "enterprise" : "personal",
+    }];
+  }
+  return null;
+}
+
+test("creating a key uses the account plan quota, qps and key limit", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = planUser(stmt, "enterprise_pro");
+    if (user) return user;
+    if (stmt.sql.includes("count(*) AS total FROM user_api_keys")) return [{ total: 0 }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(postAs("/api/account/keys", { name: "prod" }), env(), {});
+    assert.equal(response.status, 201);
+    const insert = storedStatements(mock).find((item) => item.stmt.sql.includes("INSERT INTO user_api_keys"));
+    assert.equal(insert.stmt.args[5].value, "100000");
+    assert.equal(insert.stmt.args[8].value, "20");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("the key limit comes from the plan", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = planUser(stmt, "enterprise_free");
+    if (user) return user;
+    if (stmt.sql.includes("count(*) AS total FROM user_api_keys")) return [{ total: 50 }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(postAs("/api/account/keys", { name: "x" }), env(), {});
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /最多可创建 50 个/);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("account returns the plan label and plan quota", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = planUser(stmt, "enterprise_free");
+    if (user) return user;
+    if (stmt.sql.includes("sum(used_this_month)")) return [{ used: 5 }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(
+      request("/api/account", { Cookie: SESSION_COOKIE }), env(), {});
+    const body = await response.json();
+    assert.equal(body.user.plan, "enterprise_free");
+    assert.equal(body.user.plan_label, "企业免费版");
+    assert.equal(body.user.account_type, "enterprise");
+    assert.equal(body.user.max_keys, 50);
+    assert.equal(body.usage.quota_monthly, 10000);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("quota checks follow the key owner's plan", async () => {
+  const enterprise = mockTurso((stmt) => {
+    if (stmt.sql.includes("secret_hash=?")) {
+      return [keyRow({ id: "k-ent", owner_plan: "enterprise_free" })];
+    }
+    if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 5000 }];
+    if (stmt.sql.startsWith("SELECT DISTINCT c.*")) return [];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(
+      request("/api/search?q=数学", { Authorization: "Bearer gzs_ent" }), env(), {});
+    assert.equal(response.status, 200);
+  } finally {
+    enterprise.restore();
+  }
+
+  const personal = mockTurso((stmt) => {
+    if (stmt.sql.includes("secret_hash=?")) {
+      return [keyRow({ id: "k-personal", owner_plan: "personal_free" })];
+    }
+    if (stmt.sql.includes("COALESCE(SUM(used_this_month)")) return [{ used: 1000 }];
+    return [];
+  });
+  try {
+    const response = await worker.fetch(
+      request("/api/search?q=数学", { Authorization: "Bearer gzs_personal" }), env(), {});
+    assert.equal(response.status, 429);
+    assert.match((await response.json()).error, /额度已用完/);
+  } finally {
+    personal.restore();
+  }
+});
+
+test("approving an application writes the plan back to the account and keys", async () => {
+  const mock = mockTurso((stmt) => {
+    const admin = adminSession(stmt);
+    if (admin) return admin;
+    if (stmt.sql.startsWith("SELECT * FROM access_applications WHERE id=?")) {
+      return [{
+        id: 5, name: "企业客户", contact: "boss@example.com", plan: "enterprise_free",
+        status: "pending", user_id: null,
+      }];
+    }
+    if (stmt.sql.startsWith("SELECT id FROM users WHERE lower(email)")) return [{ id: 7 }];
+    return [];
+  }, null, null, () => ({ status: 200 }));
+  try {
+    const response = await worker.fetch(postAs("/api/admin/applications/5", {
+      status: "approved", plan: "enterprise_pro",
+    }), adminEnv(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.account, {
+      user_id: 7, plan: "enterprise_pro", plan_label: "企业专业版",
+      account_type: "enterprise", quota_monthly: 100000, qps: 20,
+    });
+
+    const statements = storedStatements(mock).map((item) => item.stmt);
+    const userUpdate = statements.find((item) => item.sql.includes("UPDATE users SET account_type=?"));
+    assert.deepEqual(userUpdate.args.map((arg) => arg.value), ["enterprise", "enterprise_pro", "7"]);
+    const keyUpdate = statements.find((item) => item.sql.includes("SET quota_monthly=?,qps=?"));
+    assert.deepEqual(keyUpdate.args.map((arg) => arg.value), ["100000", "20", "7"]);
+    const link = statements.find((item) => item.sql.includes("UPDATE access_applications SET user_id=?"));
+    assert.deepEqual(link.args.map((arg) => arg.value), ["7", "5"]);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a login applies an approved application that was submitted before registering", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("SELECT id FROM users WHERE lower(email)")) return [{ id: 7 }];
+    if (stmt.sql.includes("FROM access_applications") && stmt.sql.includes("user_id IS NULL")) {
+      return [{ id: 3, plan: "enterprise_free" }];
+    }
+    if (stmt.sql.startsWith("SELECT plan FROM users")) return [{ plan: "personal_free" }];
+    return [];
+  });
+  try {
+    const id = await findOrCreateUserByEmail(env(), "boss@example.com", "Boss");
+    assert.equal(id, 7);
+    const statements = storedStatements(mock).map((item) => item.stmt);
+    const userUpdate = statements.find((item) => item.sql.includes("UPDATE users SET account_type=?"));
+    assert.deepEqual(userUpdate.args.map((arg) => arg.value), ["enterprise", "enterprise_free", "7"]);
+    const keyUpdate = statements.find((item) => item.sql.includes("SET quota_monthly=?,qps=?"));
+    assert.deepEqual(keyUpdate.args.map((arg) => arg.value), ["10000", "10", "7"]);
+    const link = statements.find((item) => item.sql.includes("UPDATE access_applications SET user_id=?"));
+    assert.deepEqual(link.args.map((arg) => arg.value), ["7", "3"]);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("an account on a non-default plan is not overwritten during login", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("SELECT id FROM users WHERE lower(email)")) return [{ id: 7 }];
+    if (stmt.sql.includes("FROM access_applications") && stmt.sql.includes("user_id IS NULL")) {
+      return [{ id: 3, plan: "enterprise_free" }];
+    }
+    if (stmt.sql.startsWith("SELECT plan FROM users")) return [{ plan: "enterprise_pro" }];
+    return [];
+  });
+  try {
+    await findOrCreateUserByEmail(env(), "boss@example.com", "Boss");
+    const sql = storedStatements(mock).map((item) => item.stmt.sql);
+    assert.ok(!sql.some((text) => text.includes("UPDATE users SET account_type=?")));
+    assert.ok(!sql.some((text) => text.includes("SET quota_monthly=?,qps=?")));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("a logged-in applicant is linked to the application", async () => {
+  const mock = mockTurso((stmt) => planUser(stmt, "personal_free") || []);
+  try {
+    const response = await worker.fetch(postAs("/api/apply", {
+      type: "personal", name: "个人开发者", contact: "dev@example.com",
+      plan: "personal_free", description: "测试",
+    }), env(), {});
+    assert.equal(response.status, 200);
+    const insert = storedStatements(mock).find((item) => item.stmt.sql.includes("INSERT INTO access_applications"));
+    assert.equal(insert.stmt.args[6].value, "personal_free");
+    assert.equal(insert.stmt.args[8].value, "7");
   } finally {
     mock.restore();
   }

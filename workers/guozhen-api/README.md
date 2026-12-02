@@ -25,7 +25,7 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 | `POST /api/account/keys/<id>/mcp` | 设置该 Key 可用的 MCP 能力 |
 | `GET /api/account/usage` | 近 N 天调用统计（`days`，1–90，默认 30） |
 | `GET /api/admin/applications` | 管理员查看接入申请与状态计数（`status` 可选） |
-| `POST /api/admin/applications/<id>` | 管理员通过/驳回申请（`approved` / `rejected`）并通知申请人 |
+| `POST /api/admin/applications/<id>` | 管理员通过/驳回申请（`approved` / `rejected`，可用 `plan` 覆盖套餐）并通知申请人 |
 | `POST /ai-mcp/streamable/mcp` | MCP Streamable HTTP（JSON-RPC 2.0，`x-api-key`） |
 | `GET /.well-known/agent.json` · `agent-card.json` | A2A Agent 名片（公开） |
 | `POST /a2a` | A2A JSON-RPC `message/send`（`x-api-key`） |
@@ -62,11 +62,21 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 - A2A 只支持 `streaming: false` 的即时任务；`POST /a2a` 与 `/a2a/tasks/send` 都需要
   `x-api-key`，调用计入 `api` 用量。
 
-### API Key 与额度
+### 套餐与额度
 
-- 明文形如 `gzs_<43 字符>`，库里只存 SHA-256 与 12 位前缀（`secret_prefix`）。
-- 每人最多 10 个有效 Key，账户月度额度 1000 次，所有 Key 共享。
-- 创建时写入 `quota_monthly=1000`、`qps=2`、`reset_at=下月 1 日`。
+个人/企业的区分落在 `users.plan` / `users.account_type`，额度、QPS、Key 上限
+统一由 `src/plans.js` 决定：
+
+| 套餐 | 额度/月 | QPS | Key 上限 |
+| --- | --- | --- | --- |
+| `personal_free` 个人免费版 | 1,000 | 2 | 10 |
+| `enterprise_free` 企业免费版 | 10,000 | 10 | 50 |
+| `enterprise_pro` 企业专业版 | 100,000 | 20 | 100 |
+| `enterprise_scale` 企业旗舰版 | 1,000,000 | 50 | 500 |
+
+- 所有 Key 共享账号额度；`quota_monthly` / `qps` 在创建 Key 与审批升级时写入。
+- 管理员通过申请时会按申请套餐（或请求里的 `plan` 覆盖）更新账号和现有 Key。
+- 先申请、后注册的用户，首次登录时 `users.js` 会自动补发已通过的套餐。
 - 公开接口（`/api/search`、`/api/search_subtitles`、`/api/agent`）仍可匿名调用；
   带 `Authorization: Bearer gzs_...` 时校验 Key、QPS 与额度，并写一条 `usage_events`。
 

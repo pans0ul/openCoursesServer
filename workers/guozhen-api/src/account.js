@@ -6,18 +6,11 @@ import { turso } from "./turso.js";
 import { nextResetAt } from "./keys.js";
 import { mailConfigured, sendMail } from "./mailer.js";
 import { MCP_TOOL_NAMES, parseCapabilities, toolSummaries } from "./mcp-tools.js";
+import { DEFAULT_PLAN, PLANS, entitlementFor, planFor } from "./plans.js";
 
 const ACCOUNT_CAPABILITIES = ["profile", "rating", "apply", "api_keys", "usage", "mcp", "admin"];
-const ACCOUNT_QUOTA = 1000;
 const APPLY_RATE_LIMIT = 5;
 const APPLY_RATE_WINDOW = 3600_000;
-
-const PLANS = {
-  personal_free: { label: "个人免费版", type: "personal" },
-  enterprise_free: { label: "企业免费版", type: "enterprise" },
-  enterprise_pro: { label: "企业专业版", type: "enterprise" },
-  enterprise_scale: { label: "企业旗舰版", type: "enterprise" },
-};
 
 const applyBuckets = new Map();
 
@@ -31,6 +24,8 @@ export async function handleAccount(request, env) {
           WHERE user_id=? AND revoked_at='' AND reset_at<=?`,
     args: [nextResetAt(), user.id, new Date().toISOString()],
   }]);
+
+  const plan = entitlementFor(user);
 
   const [[quotaRow], keyRows] = await turso(env, [
     {
@@ -52,10 +47,14 @@ export async function handleAccount(request, env) {
       email: user.email,
       display_name: user.display_name,
       created_at: user.created_at,
+      plan: user.plan || DEFAULT_PLAN,
+      plan_label: plan.label,
+      account_type: plan.type,
+      max_keys: plan.maxKeys,
       is_admin: isAdmin(env, user),
     },
     usage: {
-      quota_monthly: ACCOUNT_QUOTA,
+      quota_monthly: plan.quota,
       used_this_month: Number(quotaRow?.used || 0),
       reset_at: nextResetAt(),
     },
@@ -221,8 +220,12 @@ export async function handleAdminApplicationUpdate(request, env, rawId) {
   }
   const status = String(data?.status || "").trim();
   const note = String(data?.note || "").trim().slice(0, 500);
+  const requestedPlan = String(data?.plan || "").trim();
   if (status !== "approved" && status !== "rejected") {
     return json({ error: "status 只能是 approved 或 rejected" }, 400);
+  }
+  if (requestedPlan && !PLANS[requestedPlan]) {
+    return json({ error: `plan 无效，可选值：${Object.keys(PLANS).join(", ")}` }, 400);
   }
 
   const [rows] = await turso(env, [{
@@ -237,9 +240,54 @@ export async function handleAdminApplicationUpdate(request, env, rawId) {
     args: [status, id],
   }]);
 
+  const planKey = requestedPlan || application.plan || DEFAULT_PLAN;
+  const plan = planFor(planKey);
+
+  // 通过后把套餐写回账号与现有 Key；申请人还没注册时留空，登录时会补上。
+  let account = null;
+  if (status === "approved") {
+    let target = null;
+    if (application.user_id) {
+      const [rows] = await turso(env, [{
+        sql: "SELECT id FROM users WHERE id=?", args: [application.user_id],
+      }]);
+      target = rows[0] || null;
+    }
+    if (!target) {
+      const [rows] = await turso(env, [{
+        sql: "SELECT id FROM users WHERE lower(email)=lower(?)", args: [application.contact],
+      }]);
+      target = rows[0] || null;
+    }
+    if (target) {
+      await turso(env, [
+        {
+          sql: "UPDATE users SET account_type=?,plan=? WHERE id=?",
+          args: [plan.type, planKey, target.id],
+        },
+        {
+          sql: "UPDATE user_api_keys SET quota_monthly=?,qps=? WHERE user_id=? AND revoked_at=''",
+          args: [plan.quota, plan.qps, target.id],
+        },
+        {
+          sql: "UPDATE access_applications SET user_id=? WHERE id=?",
+          args: [target.id, id],
+        },
+      ]);
+      account = {
+        user_id: target.id,
+        plan: planKey,
+        plan_label: plan.label,
+        account_type: plan.type,
+        quota_monthly: plan.quota,
+        qps: plan.qps,
+      };
+    }
+  }
+
   const email = { configured: mailConfigured(env), sent: false };
   if (email.configured) {
-    const planLabel = PLANS[application.plan]?.label || application.plan;
+    const planLabel = plan.label;
     const subject = status === "approved"
       ? "【果真Server】接入申请已通过"
       : "【果真Server】接入申请结果";
@@ -262,7 +310,7 @@ export async function handleAdminApplicationUpdate(request, env, rawId) {
     }
   }
 
-  return json({ ok: true, id, status, email, note });
+  return json({ ok: true, id, status, email, note, account });
 }
 
 export async function handleApply(request, env) {
@@ -298,17 +346,20 @@ export async function handleApply(request, env) {
   }
 
   const now = new Date().toISOString();
+  const applicant = await currentUser(request, env).catch(() => null);
   await turso(env, [{
-    sql: `INSERT INTO access_applications(type,name,contact,platform,api_endpoint,description,plan,status,created_at)
-          VALUES(?,?,?,?,?,?,?,'pending',?)`,
-    args: [type, name.slice(0, 80), contact, platform, endpoint, description, plan, now],
+    sql: `INSERT INTO access_applications(type,name,contact,platform,api_endpoint,description,
+            plan,status,created_at,user_id)
+          VALUES(?,?,?,?,?,?,?,'pending',?,?)`,
+    args: [type, name.slice(0, 80), contact, platform, endpoint, description, plan, now,
+      applicant?.id ?? null],
   }]);
 
   return json({
     ok: true,
-    message: "申请已提交（邮件通知尚未开通，我们会在后台查看）。",
+    message: "申请已提交，审核结果会通过邮件通知。",
     plan: PLANS[plan],
-    email: { configured: false, applicant_sent: false },
+    email: { configured: mailConfigured(env), applicant_sent: false },
   });
 }
 

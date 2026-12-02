@@ -11,12 +11,10 @@
 
 import { json } from "./shared.js";
 import { MCP_TOOL_DEFINITIONS } from "./mcp-tools.js";
+import { entitlementFor, planFor } from "./plans.js";
 import { currentUser, randomToken, sha256Hex } from "./session.js";
 import { turso } from "./turso.js";
 
-const MAX_ACTIVE_KEYS = 10;
-const QUOTA_MONTHLY = 1000;
-const DEFAULT_QPS = 2;
 const DEFAULT_KEY_NAME = "默认 API key";
 
 const QPS_WINDOW_MS = 1000;
@@ -46,12 +44,13 @@ export async function handleCreateKey(request, env) {
   const rawName = typeof data?.name === "string" ? data.name.trim().slice(0, 80) : "";
   const name = rawName || DEFAULT_KEY_NAME;
 
+  const plan = entitlementFor(user);
   const [active] = await turso(env, [{
     sql: "SELECT count(*) AS total FROM user_api_keys WHERE user_id=? AND revoked_at=''",
     args: [user.id],
   }]);
-  if (Number(active[0]?.total || 0) >= MAX_ACTIVE_KEYS) {
-    return json({ error: `最多可创建 ${MAX_ACTIVE_KEYS} 个有效 API key` }, 400);
+  if (Number(active[0]?.total || 0) >= plan.maxKeys) {
+    return json({ error: `最多可创建 ${plan.maxKeys} 个有效 API key` }, 400);
   }
 
   const secret = `gzs_${randomToken(32)}`;
@@ -62,7 +61,7 @@ export async function handleCreateKey(request, env) {
           VALUES(?,?,?,?,?,?,0,?,?,'',?,'')`,
     args: [
       newKeyId(), user.id, name, await sha256Hex(secret), secret.slice(0, 12),
-      QUOTA_MONTHLY, nextResetAt(), now, DEFAULT_QPS,
+      plan.quota, nextResetAt(), now, plan.qps,
     ],
   }]);
 
@@ -158,7 +157,9 @@ export async function handleUsage(request, env, url) {
 export async function resolveApiKey(env, token) {
   if (!token || !token.startsWith("gzs_")) return null;
   const [rows] = await turso(env, [{
-    sql: "SELECT * FROM user_api_keys WHERE secret_hash=? AND revoked_at=''",
+    sql: `SELECT k.*, u.plan AS owner_plan FROM user_api_keys k
+          JOIN users u ON u.id=k.user_id
+          WHERE k.secret_hash=? AND k.revoked_at=''`,
     args: [await sha256Hex(token)],
   }]);
   const key = rows[0];
@@ -208,8 +209,8 @@ export function chargeUsage(env, key, kind, capability) {
   ]);
 }
 
-export function quotaExhausted(used) {
-  return Number(used || 0) >= QUOTA_MONTHLY;
+export function quotaExhausted(used, plan) {
+  return Number(used || 0) >= planFor(plan).quota;
 }
 
 /**
@@ -226,7 +227,7 @@ export async function enforceApiKey(request, env, route) {
   if (!qpsAllow(key.id, route, key.qps)) {
     return json({ error: "请求过于频繁（超出 QPS 限制）" }, 429);
   }
-  if (quotaExhausted(await accountUsed(env, key.user_id))) {
+  if (quotaExhausted(await accountUsed(env, key.user_id), key.owner_plan)) {
     return json({ error: "本月额度已用完" }, 429);
   }
 
