@@ -4,9 +4,10 @@ import { json } from "./shared.js";
 import { currentUser, destroySession, serializeCookie, sessionCookieName } from "./session.js";
 import { turso } from "./turso.js";
 import { nextResetAt } from "./keys.js";
+import { mailConfigured, sendMail } from "./mailer.js";
 import { MCP_TOOL_NAMES, parseCapabilities, toolSummaries } from "./mcp-tools.js";
 
-const ACCOUNT_CAPABILITIES = ["profile", "rating", "apply", "api_keys", "usage", "mcp"];
+const ACCOUNT_CAPABILITIES = ["profile", "rating", "apply", "api_keys", "usage", "mcp", "admin"];
 const ACCOUNT_QUOTA = 1000;
 const APPLY_RATE_LIMIT = 5;
 const APPLY_RATE_WINDOW = 3600_000;
@@ -45,16 +46,13 @@ export async function handleAccount(request, env) {
     },
   ]);
 
-  const adminEmails = (env.ADMIN_EMAILS || "")
-    .split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);
-
   return json({
     user: {
       id: user.id,
       email: user.email,
       display_name: user.display_name,
       created_at: user.created_at,
-      is_admin: adminEmails.includes(String(user.email || "").toLowerCase()),
+      is_admin: isAdmin(env, user),
     },
     usage: {
       quota_monthly: ACCOUNT_QUOTA,
@@ -178,6 +176,93 @@ export async function handleKeyMcp(request, env, keyId) {
     args: [JSON.stringify(deduped), keyId, user.id],
   }]);
   return json({ ok: true, key_id: keyId, mcp_capabilities: deduped });
+}
+
+function adminEmails(env) {
+  return (env.ADMIN_EMAILS || "")
+    .split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);
+}
+
+function isAdmin(env, user) {
+  return adminEmails(env).includes(String(user.email || "").toLowerCase());
+}
+
+/** 管理端：申请列表与状态计数（最多 200 条）。 */
+export async function handleAdminApplications(request, env, url) {
+  const user = await currentUser(request, env);
+  if (!user) return json({ error: "请先登录" }, 401);
+  if (!isAdmin(env, user)) return json({ error: "需要管理员权限" }, 403);
+
+  const status = (url.searchParams.get("status") || "").trim();
+  const [applications, countRows] = await turso(env, [
+    status
+      ? { sql: "SELECT * FROM access_applications WHERE status=? ORDER BY id DESC LIMIT 200", args: [status] }
+      : { sql: "SELECT * FROM access_applications ORDER BY id DESC LIMIT 200" },
+    { sql: "SELECT status,count(*) AS total FROM access_applications GROUP BY status" },
+  ]);
+  const counts = Object.fromEntries(countRows.map((row) => [row.status, Number(row.total || 0)]));
+  return json({ applications, counts });
+}
+
+/** 管理端：通过 / 驳回申请，并在配置了发信服务时通知申请人。 */
+export async function handleAdminApplicationUpdate(request, env, rawId) {
+  const user = await currentUser(request, env);
+  if (!user) return json({ error: "请先登录" }, 401);
+  if (!isAdmin(env, user)) return json({ error: "需要管理员权限" }, 403);
+
+  const id = Number(rawId);
+  if (!Number.isInteger(id) || id <= 0) return json({ error: "无效的申请编号" }, 400);
+
+  let data;
+  try {
+    data = await request.json();
+  } catch {
+    return json({ error: "invalid JSON" }, 400);
+  }
+  const status = String(data?.status || "").trim();
+  const note = String(data?.note || "").trim().slice(0, 500);
+  if (status !== "approved" && status !== "rejected") {
+    return json({ error: "status 只能是 approved 或 rejected" }, 400);
+  }
+
+  const [rows] = await turso(env, [{
+    sql: "SELECT * FROM access_applications WHERE id=?",
+    args: [id],
+  }]);
+  const application = rows[0];
+  if (!application) return json({ error: "申请不存在" }, 404);
+
+  await turso(env, [{
+    sql: "UPDATE access_applications SET status=? WHERE id=?",
+    args: [status, id],
+  }]);
+
+  const email = { configured: mailConfigured(env), sent: false };
+  if (email.configured) {
+    const planLabel = PLANS[application.plan]?.label || application.plan;
+    const subject = status === "approved"
+      ? "【果真Server】接入申请已通过"
+      : "【果真Server】接入申请结果";
+    const body = [
+      `你好 ${application.name}：`,
+      "",
+      `你的接入申请 #${id}（${planLabel}）已${status === "approved" ? "通过审核" : "被驳回"}。`,
+      ...(note ? [`备注：${note}`] : []),
+      ...(status === "approved"
+        ? ["", "请注册账号后在「账户管理」创建 API Key 并开通 MCP 能力。"]
+        : ["", "如有疑问可直接回复本邮件。"]),
+      "",
+      "（本邮件由系统自动发送，请勿直接回复。）",
+    ].join("\n");
+    try {
+      await sendMail(env, application.contact, subject, body);
+      email.sent = true;
+    } catch (error) {
+      console.error("send application result failed", error?.message || error);
+    }
+  }
+
+  return json({ ok: true, id, status, email, note });
 }
 
 export async function handleApply(request, env) {

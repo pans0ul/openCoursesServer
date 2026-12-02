@@ -217,17 +217,17 @@ test("static routes are rewritten through ASSETS", async () => {
 });
 
 test("unknown api routes return a migration hint", async () => {
-  const response = await worker.fetch(request("/api/admin/applications"), env(), {});
+  const response = await worker.fetch(request("/api/admin/summary"), env(), {});
   const body = await response.json();
   assert.equal(response.status, 404);
   assert.match(body.hint, /server\.py/);
 });
 
 test("unmigrated write routes still answer 501", async () => {
-  const response = await worker.fetch(new Request("https://guozhen.test/api/admin/applications/1", {
+  const response = await worker.fetch(new Request("https://guozhen.test/api/admin/summary", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status: "approved" }),
+    body: JSON.stringify({}),
   }), env(), {});
   assert.equal(response.status, 501);
   assert.match((await response.json()).hint, /MCP/);
@@ -511,7 +511,7 @@ test("account requires a session and returns the profile when signed in", async 
     assert.equal(body.keys[0].prefix, "gzs_abcd1234");
     assert.equal(body.keys[0].used_this_month, 7);
     assert.deepEqual(body.keys[0].mcp_capabilities, []);
-    assert.deepEqual(body.capabilities, ["profile", "rating", "apply", "api_keys", "usage", "mcp"]);
+    assert.deepEqual(body.capabilities, ["profile", "rating", "apply", "api_keys", "usage", "mcp", "admin"]);
   } finally {
     mock.restore();
   }
@@ -1410,6 +1410,185 @@ test("mcp get_course merges the subtitle counts from the second query", async ()
     assert.equal(result.course.title, "线性代数");
     assert.equal(result.course.subtitle_segment_count, 120);
     assert.equal(result.course.asr_segment_count, 20);
+  } finally {
+    mock.restore();
+  }
+});
+
+// ── 申请审核（管理员）────────────────────────────────────────────────────
+
+function adminEnv() {
+  return {
+    ...env(),
+    ADMIN_EMAILS: "boss@example.com",
+    EMAIL_API_KEY: "mail-key",
+    EMAIL_FROM: "login@guozhen.test",
+  };
+}
+
+function adminSession(stmt) {
+  if (stmt.sql.includes("FROM user_sessions")) {
+    return [{ id: 7, email: "boss@example.com", display_name: "Boss", created_at: "2026-01-01T00:00:00Z" }];
+  }
+  return null;
+}
+
+test("admin applications require a session and an admin account", async () => {
+  const anonymous = await worker.fetch(request("/api/admin/applications"), adminEnv(), {});
+  assert.equal(anonymous.status, 401);
+
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("FROM user_sessions")) {
+      return [{ id: 8, email: "someone@example.com", display_name: "Someone", created_at: "2026-01-01T00:00:00Z" }];
+    }
+    return [];
+  });
+  try {
+    const forbidden = await worker.fetch(
+      request("/api/admin/applications", { Cookie: SESSION_COOKIE }), adminEnv(), {});
+    assert.equal(forbidden.status, 403);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("admin applications returns rows and status counts", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = adminSession(stmt);
+    if (user) return user;
+    if (stmt.sql.includes("GROUP BY status")) {
+      return [{ status: "pending", total: 2 }, { status: "approved", total: 1 }];
+    }
+    if (stmt.sql.startsWith("SELECT * FROM access_applications")) {
+      return [
+        { id: 2, name: "张三", contact: "a@b.com", plan: "personal_free", status: "pending", created_at: "2026-11-29" },
+        { id: 1, name: "测试用户", contact: "t@b.com", plan: "personal_free", status: "pending", created_at: "2026-11-07" },
+      ];
+    }
+    return [];
+  });
+  try {
+    const response = await worker.fetch(
+      request("/api/admin/applications", { Cookie: SESSION_COOKIE }), adminEnv(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.applications.length, 2);
+    assert.deepEqual(body.counts, { pending: 2, approved: 1 });
+  } finally {
+    mock.restore();
+  }
+});
+
+test("admin approval updates the status and emails the applicant", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = adminSession(stmt);
+    if (user) return user;
+    if (stmt.sql.startsWith("SELECT * FROM access_applications WHERE id=?")) {
+      return [{ id: 2, name: "张三", contact: "zhangsan@example.com", plan: "personal_free", status: "pending" }];
+    }
+    return [];
+  }, null, null, () => ({ status: 200 }));
+  try {
+    const response = await worker.fetch(postAs("/api/admin/applications/2", {
+      status: "approved", note: " 欢迎接入  ",
+    }), adminEnv(), {});
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.status, "approved");
+    assert.equal(body.note, "欢迎接入");
+    assert.deepEqual(body.email, { configured: true, sent: true });
+
+    const update = storedStatements(mock).find((item) => item.stmt.sql.includes("UPDATE access_applications"));
+    assert.equal(update.stmt.args[0].value, "approved");
+    assert.equal(update.stmt.args[1].value, "2");
+
+    assert.equal(mock.mailCalls.length, 1);
+    assert.equal(mock.mailCalls[0].body.to[0], "zhangsan@example.com");
+    assert.match(mock.mailCalls[0].body.subject, /已通过/);
+    assert.match(mock.mailCalls[0].body.text, /欢迎接入/);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("admin rejection works without a mail service configured", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = adminSession(stmt);
+    if (user) return user;
+    if (stmt.sql.startsWith("SELECT * FROM access_applications WHERE id=?")) {
+      return [{ id: 3, name: "李四", contact: "lisi@example.com", plan: "enterprise_pro", status: "pending" }];
+    }
+    return [];
+  });
+  try {
+    const response = await worker.fetch(postAs("/api/admin/applications/3", {
+      status: "rejected", note: "资料不完整",
+    }), { ...env(), ADMIN_EMAILS: "boss@example.com" }, {});
+    const body = await response.json();
+    assert.equal(body.status, "rejected");
+    assert.deepEqual(body.email, { configured: false, sent: false });
+    assert.equal(mock.mailCalls.length, 0);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("admin approval still succeeds when the mail service fails", async () => {
+  const mock = mockTurso((stmt) => {
+    const user = adminSession(stmt);
+    if (user) return user;
+    if (stmt.sql.startsWith("SELECT * FROM access_applications WHERE id=?")) {
+      return [{ id: 4, name: "王五", contact: "wangwu@example.com", plan: "personal_free", status: "pending" }];
+    }
+    return [];
+  }, null, null, () => ({ status: 502, body: { message: "boom" } }));
+  try {
+    const response = await worker.fetch(postAs("/api/admin/applications/4", {
+      status: "approved",
+    }), adminEnv(), {});
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).email, { configured: true, sent: false });
+  } finally {
+    mock.restore();
+  }
+});
+
+test("admin review validates the status and the application id", async () => {
+  const mock = mockTurso((stmt) => adminSession(stmt) || []);
+  try {
+    const badStatus = await worker.fetch(postAs("/api/admin/applications/2", {
+      status: "pending",
+    }), adminEnv(), {});
+    assert.equal(badStatus.status, 400);
+    assert.match((await badStatus.json()).error, /approved 或 rejected/);
+
+    const badId = await worker.fetch(postAs("/api/admin/applications/abc", {
+      status: "approved",
+    }), adminEnv(), {});
+    assert.equal(badId.status, 400);
+
+    const missing = await worker.fetch(postAs("/api/admin/applications/999", {
+      status: "approved",
+    }), adminEnv(), {});
+    assert.equal(missing.status, 404);
+  } finally {
+    mock.restore();
+  }
+});
+
+test("admin review forbids non-admin accounts", async () => {
+  const mock = mockTurso((stmt) => {
+    if (stmt.sql.includes("FROM user_sessions")) {
+      return [{ id: 8, email: "someone@example.com", display_name: "Someone", created_at: "2026-01-01T00:00:00Z" }];
+    }
+    return [];
+  });
+  try {
+    const response = await worker.fetch(postAs("/api/admin/applications/2", {
+      status: "approved",
+    }), adminEnv(), {});
+    assert.equal(response.status, 403);
+    assert.ok(!storedStatements(mock).some((item) => item.stmt.sql.includes("UPDATE access_applications")));
   } finally {
     mock.restore();
   }

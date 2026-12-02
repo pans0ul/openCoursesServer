@@ -24,6 +24,8 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 | `POST /api/account/keys/<id>/revoke` | 撤销 API Key（需登录，仅限本人） |
 | `POST /api/account/keys/<id>/mcp` | 设置该 Key 可用的 MCP 能力 |
 | `GET /api/account/usage` | 近 N 天调用统计（`days`，1–90，默认 30） |
+| `GET /api/admin/applications` | 管理员查看接入申请与状态计数（`status` 可选） |
+| `POST /api/admin/applications/<id>` | 管理员通过/驳回申请（`approved` / `rejected`）并通知申请人 |
 | `POST /ai-mcp/streamable/mcp` | MCP Streamable HTTP（JSON-RPC 2.0，`x-api-key`） |
 | `GET /.well-known/agent.json` · `agent-card.json` | A2A Agent 名片（公开） |
 | `POST /a2a` | A2A JSON-RPC `message/send`（`x-api-key`） |
@@ -32,8 +34,9 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 | `POST /api/apply` | 接入申请，写入 `access_applications` |
 | 其他路径 | 静态页面（`index.html`、`app.js`、`logos/` 等） |
 
-未迁移：申请审核后台，仍由 `scripts/server.py` 处理
-（见 `doc/turso.md` 的迁移边界）。
+前端使用的接口已全部迁移。源站仍保留几个前端未调用的只读接口
+（`/api/taxonomy`、`/api/coverage`、`/api/plans`、`/api/admin/summary`），
+以及密码注册/登录（边缘版用 OAuth + 邮箱验证码替代）。
 
 ### 登录设计
 
@@ -74,9 +77,8 @@ https://guozhen-api.pans0ul.workers.dev
 ```
 
 `/api/health` 的 `capabilities` 为 `search` / `search_subtitles` / `agent` /
-`account` / `rating` / `apply` / `api_keys` / `usage` / `mcp` / `a2a`
+`account` / `rating` / `apply` / `api_keys` / `usage` / `mcp` / `a2a` / `admin`
 （配置邮箱后多一个 `email_login`），`oauth_providers` 列出已配置的第三方登录方式。
-只有申请审核仍由 `scripts/server.py` 提供。
 
 ## 本地开发
 
@@ -106,6 +108,8 @@ npx wrangler login
 npx wrangler secret put TURSO_URL
 npx wrangler secret put TURSO_TOKEN
 npx wrangler secret put OPENROUTER_API_KEY
+# 管理员邮箱（逗号分隔；只有这些邮箱能看到「申请审核」面板）
+npx wrangler secret put ADMIN_EMAILS
 # 邮箱验证码（不配则 /api/auth/email/* 返回 503，登录卡片不显示该方式）
 npx wrangler secret put EMAIL_API_KEY
 npx wrangler secret put EMAIL_FROM

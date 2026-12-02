@@ -340,3 +340,19 @@
   工具错误，避免 159 万行全表扫描打光 Turso 免费额度。
 - **测试**：Worker 63 个（新增 18 个覆盖 MCP 协议、工具鉴权/计费、A2A 名片与任务、
   Key 能力管理），Python 117 个全通过。
+
+### 申请审核后台迁移到边缘（1.11.0，2026-12-02）
+
+- **新增接口**：`GET /api/admin/applications?status=`（最多 200 条 + 状态计数）、
+  `POST /api/admin/applications/<id>`（`approved` / `rejected`，可带 `note`）。
+- **权限**：只有 `ADMIN_EMAILS`（逗号分隔，Worker secret）里的账号能访问；
+  未登录返回 401，非管理员返回 403。`/api/account` 的 `is_admin` 与
+  `capabilities`（新增 `admin`）同步调整，前端「申请审核」面板自动出现。
+- **邮件通知**：复用已有 Resend/Brevo HTTP 发信，把 `mailer.js` 抽成通用
+  `sendMail()`（登录验证码与审核结果共用）。未配置发信时只更新状态、
+  返回 `email.sent=false`；发信失败也不影响审批结果。
+- **前端**：管理面板原本就存在于 `account.html` / `account.js`，这次只改了
+  「配置了 SMTP」的文案；通过/驳回、计数、刷新均复用原有逻辑。
+- **上线配置**：Worker secret `ADMIN_EMAILS=idvdpans0ul@163.com`。
+- **测试**：Worker 70 个（新增 7 个覆盖列表、计数、通过/驳回、邮件成功/失败、
+  非管理员与非法参数），Python 117 个全通过。

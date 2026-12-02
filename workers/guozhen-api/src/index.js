@@ -13,7 +13,10 @@
  *   OPENROUTER_MODEL / OPENROUTER_PROVIDER / OPENROUTER_REASONING
  */
 
-import { handleAccount, handleApply, handleKeyMcp, handleLogout, handleRating } from "./account.js";
+import {
+  handleAccount, handleAdminApplicationUpdate, handleAdminApplications,
+  handleApply, handleKeyMcp, handleLogout, handleRating,
+} from "./account.js";
 import { agentCard, handleA2ARpc, handleA2ATasksSend } from "./a2a.js";
 import { emailLoginEnabled, handleEmailStart, handleEmailVerify } from "./emailauth.js";
 import { handleAgent } from "./agent.js";
@@ -154,6 +157,17 @@ async function routeApi(request, env, url, path) {
     return handleUsage(request, env, url);
   }
 
+  if (path === "/api/admin/applications") {
+    if (method !== "GET") return json({ error: "该接口只支持 GET" }, 405);
+    return handleAdminApplications(request, env, url);
+  }
+
+  const adminAppMatch = path.match(/^\/api\/admin\/applications\/([^/]+)$/);
+  if (adminAppMatch) {
+    if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
+    return handleAdminApplicationUpdate(request, env, decodeURIComponent(adminAppMatch[1]));
+  }
+
   const revokeMatch = path.match(/^\/api\/account\/keys\/([^/]+)\/revoke$/);
   if (revokeMatch) {
     if (method !== "POST") return json({ error: "该接口只支持 POST" }, 405);
@@ -215,7 +229,7 @@ async function health(env) {
     runtime: "cloudflare-workers",
     capabilities: [
       "search", "search_subtitles", "agent", "account", "rating", "apply",
-      "api_keys", "usage", "mcp", "a2a",
+      "api_keys", "usage", "mcp", "a2a", "admin",
       ...(emailLoginEnabled(env) ? ["email_login"] : []),
     ],
     oauth_providers: oauthProviders(env).map((item) => item.id),

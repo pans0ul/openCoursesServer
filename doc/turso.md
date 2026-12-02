@@ -214,13 +214,15 @@ trigram 已实测可用：
 已在 Worker 实现：`/api/health`、`/api/search`、`/api/search_subtitles`、
 `/api/agent`、OAuth 登录（GitHub / Google）、邮箱验证码、`/api/account`、
 API Key 创建 / 撤销 / MCP 能力开通、使用统计 `/api/account/usage`、站内评分、
-`/api/apply`、MCP `/ai-mcp/streamable/mcp`、A2A `/a2a` 与 Agent 名片。
+`/api/apply`、申请审核 `/api/admin/applications`、MCP `/ai-mcp/streamable/mcp`、
+A2A `/a2a` 与 Agent 名片。前端使用的接口已全部在边缘。
 
-仍由 `scripts/server.py` 提供：
+源站仍保留、但前端未调用的接口：`/api/taxonomy`、`/api/coverage`、
+`/api/plans`、`/api/admin/summary`，以及密码注册/登录（边缘版用 OAuth +
+邮箱验证码替代）。
 
-- 申请审核 `/api/admin/applications`
-
-原因：申请审核需要邮件通知（Worker 不能直接发 SMTP），且目前没有管理后台页面。
+申请审核的邮件通知复用 Resend/Brevo 的 HTTP API（Workers 不能 SMTP），
+未配置 `EMAIL_API_KEY` / `EMAIL_FROM` 时只更新状态、不发信。
 MCP 采用无状态 Streamable HTTP（不签发 session），每个请求独立用 `x-api-key`
 鉴权，因此不再需要长连接状态存储；A2A 同样只支持非流式任务。
 
