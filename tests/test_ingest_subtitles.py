@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from scripts import server
-from scripts.ingest_bilibili import store_subtitles
+from scripts.ingest_bilibili import store_subtitles, store_video_parts
 
 
 class StoreSubtitlesTests(unittest.TestCase):
@@ -32,6 +32,20 @@ class StoreSubtitlesTests(unittest.TestCase):
             rows = db.execute("SELECT text,start_ms FROM subtitles WHERE course_id='c1' ORDER BY start_ms").fetchall()
             self.assertEqual([row["text"] for row in rows], ["第一句", "第二句"])
             self.assertEqual(db.execute("SELECT count(*) FROM subtitle_search").fetchone()[0], 2)
+
+    def test_video_parts_are_upserted_by_page(self):
+        pages = [(1, "100", "第1讲"), (2, "200", "第2讲")]
+        with server.connect() as db:
+            store_video_parts(db, "c1", "BV1xx", pages)
+            store_video_parts(db, "c1", "BV1xx", [(2, "200", "第2讲（修订）")])
+
+        with server.connect() as db:
+            rows = db.execute("""SELECT video_id,page_index,part_title FROM course_videos
+                                 WHERE course_id='c1' ORDER BY page_index""").fetchall()
+        self.assertEqual([tuple(row) for row in rows], [
+            ("BV1xx-100", 1, "第1讲"),
+            ("BV1xx-200", 2, "第2讲（修订）"),
+        ])
 
     def test_fts_rowid_matches_subtitles_rowid(self):
         subs = [{"content": "对齐检查", "from": 0, "to": 1}]

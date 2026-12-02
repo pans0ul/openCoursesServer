@@ -167,6 +167,42 @@ class CourseCatalogTests(unittest.TestCase):
             self.assertEqual(len(hits), 1)
             self.assertEqual(hits[0]["time"], "00:00:01")
 
+    def test_subtitle_hits_include_bilibili_part_url(self):
+        with server.connect() as db:
+            db.execute("""INSERT INTO courses(id,platform,title,url,access_type,updated_at)
+                VALUES('bili','B站公开课','数据结构','https://www.bilibili.com/video/BV1nJ411V7bd','free','2026-01-01')""")
+            db.execute("""INSERT INTO course_videos(course_id,video_id,page_index,part_title)
+                VALUES('bili','BV1nJ411V7bd-141713718',12,'第12讲 栈')""")
+            db.execute("""INSERT INTO subtitles(course_id,video_id,text,start_ms,end_ms)
+                VALUES('bili','BV1nJ411V7bd-141713718','栈和队列',65000,70000)""")
+            db.execute("""INSERT INTO subtitle_search(text,course_id,video_id,start_ms,end_ms)
+                VALUES('栈和队列','bili','BV1nJ411V7bd-141713718',65000,70000)""")
+            hits = server.search_subtitles(db, "栈和队列")
+
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["page_index"], 12)
+        self.assertEqual(hits[0]["part_title"], "第12讲 栈")
+        self.assertEqual(
+            hits[0]["video_url"],
+            "https://www.bilibili.com/video/BV1nJ411V7bd?p=12",
+        )
+
+    def test_short_subtitle_query_uses_part_url_and_first_part_stays_clean(self):
+        with server.connect() as db:
+            db.execute("""INSERT INTO courses(id,platform,title,url,access_type,updated_at)
+                VALUES('bili','B站公开课','数据结构','https://www.bilibili.com/video/BV1nJ411V7bd','free','2026-01-01')""")
+            db.execute("""INSERT INTO course_videos(course_id,video_id,page_index,part_title)
+                VALUES('bili','part-1',1,'第1讲 绪论')""")
+            db.execute("""INSERT INTO subtitles(course_id,video_id,text,start_ms,end_ms)
+                VALUES('bili','part-1','栈结构',1000,2000)""")
+            db.execute("""INSERT INTO subtitle_search(text,course_id,video_id,start_ms,end_ms)
+                VALUES('栈结构','bili','part-1',1000,2000)""")
+            hits = server.search_subtitles(db, "栈结")
+
+        self.assertEqual(len(hits), 1)
+        self.assertEqual(hits[0]["video_url"], "https://www.bilibili.com/video/BV1nJ411V7bd")
+        self.assertEqual(hits[0]["part_title"], "第1讲 绪论")
+
     def test_paid_course_and_invalid_rating_are_rejected(self):
         path = Path(self.temp_dir.name) / "captions.jsonl"
         paid = {

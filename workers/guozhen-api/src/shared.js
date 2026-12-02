@@ -31,6 +31,15 @@ export function parseLimit(raw, fallback) {
   return Math.max(1, Math.min(value, 500));
 }
 
+/** B站多分P：把课程根链接补成能跳到对应分P的链接。 */
+export function videoUrl(courseUrl, platform, pageIndex) {
+  if (!courseUrl) return "";
+  if (platform !== "B站公开课") return courseUrl;
+  const page = Number.parseInt(pageIndex ?? "1", 10);
+  if (!Number.isFinite(page) || page <= 1) return courseUrl;
+  return courseUrl + (courseUrl.includes("?") ? "&" : "?") + `p=${page}`;
+}
+
 export function timestamp(ms) {
   const seconds = Math.max(0, Math.floor(Number(ms || 0) / 1000));
   const pad = (n) => String(n).padStart(2, "0");

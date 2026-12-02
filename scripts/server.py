@@ -97,7 +97,7 @@ except ImportError:
 DB_PATH = cfg.DB_PATH
 
 # 建表与一次性数据迁移的版本号；改动 schema 或迁移逻辑时 +1
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 # ── 数据库 ────────────────────────────────────────────────────────────────
 def _initialize_database(db):
@@ -144,6 +144,15 @@ def _initialize_database(db):
             FOREIGN KEY(course_id) REFERENCES courses(id)
         );
         CREATE INDEX IF NOT EXISTS subtitles_course ON subtitles(course_id,start_ms);
+        CREATE TABLE IF NOT EXISTS course_videos (
+            course_id TEXT NOT NULL,
+            video_id TEXT NOT NULL,
+            page_index INTEGER NOT NULL DEFAULT 1,
+            part_title TEXT DEFAULT '',
+            PRIMARY KEY (course_id, video_id),
+            FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS course_videos_course ON course_videos(course_id);
         CREATE VIRTUAL TABLE IF NOT EXISTS subtitle_search USING fts5(
             text,course_id UNINDEXED,video_id UNINDEXED,start_ms UNINDEXED,end_ms UNINDEXED,
             tokenize='trigram'
@@ -295,6 +304,16 @@ def _initialize_database(db):
     }.items():
         if name not in key_cols:
             db.execute(f"ALTER TABLE user_api_keys ADD COLUMN {name} {definition}")
+    user_cols = [r[1] for r in db.execute("PRAGMA table_info(users)")]
+    for name, definition in {
+        "account_type": "TEXT NOT NULL DEFAULT 'personal'",
+        "plan": "TEXT NOT NULL DEFAULT 'personal_free'",
+    }.items():
+        if name not in user_cols:
+            db.execute(f"ALTER TABLE users ADD COLUMN {name} {definition}")
+    application_cols = [r[1] for r in db.execute("PRAGMA table_info(access_applications)")]
+    if "user_id" not in application_cols:
+        db.execute("ALTER TABLE access_applications ADD COLUMN user_id INTEGER")
     for row in db.execute("SELECT id,title,course_type FROM courses WHERE subcategory='' OR course_type=''").fetchall():
         category, subcategory = classify_course(row["title"])
         course_type = row["course_type"] or course_type_for(row["title"])
@@ -624,6 +643,19 @@ def search(db, query="", category="", platform="", limit=200):
     return rows
 
 
+def _video_url(course_url, platform, page_index):
+    """B站多分P：把课程根链接补成能跳到对应分P的链接。"""
+    if platform != "B站公开课":
+        return course_url
+    try:
+        page = int(page_index or 1)
+    except (TypeError, ValueError):
+        page = 1
+    if page <= 1:
+        return course_url
+    return course_url + ("&" if "?" in course_url else "?") + f"p={page}"
+
+
 def search_subtitles(db, query, limit=100):
     if not query:
         return []
@@ -631,11 +663,14 @@ def search_subtitles(db, query, limit=100):
         try:
             rows = db.execute(
                 """SELECT c.title AS course_title, c.platform, c.url AS course_url,
-                          c.cover_url, f.video_id, f.text, f.start_ms, f.end_ms,s.transcript_type,s.transcript_model
+                          c.cover_url, f.video_id, f.text, f.start_ms, f.end_ms,
+                          s.transcript_type,s.transcript_model,
+                          v.page_index,v.part_title
                    FROM subtitle_search f
                    JOIN subtitles s ON s.course_id=f.course_id AND s.video_id=f.video_id
                        AND s.start_ms=f.start_ms AND s.end_ms=f.end_ms AND s.text=f.text
                    JOIN courses c ON c.id=f.course_id
+                   LEFT JOIN course_videos v ON v.course_id=f.course_id AND v.video_id=f.video_id
                    WHERE c.access_type='free' AND subtitle_search MATCH ? ORDER BY c.title LIMIT ?""",
                 (f'"{query.replace(chr(34), chr(34)*2)}"', max(1, min(int(limit), 500)))
             ).fetchall()
@@ -644,12 +679,19 @@ def search_subtitles(db, query, limit=100):
     else:
         rows = db.execute(
             """SELECT c.title AS course_title, c.platform, c.url AS course_url,
-                      c.cover_url, s.video_id, s.text, s.start_ms, s.end_ms,s.transcript_type,s.transcript_model
+                      c.cover_url, s.video_id, s.text, s.start_ms, s.end_ms,
+                      s.transcript_type,s.transcript_model,
+                      v.page_index,v.part_title
                FROM subtitles s JOIN courses c ON c.id=s.course_id
+               LEFT JOIN course_videos v ON v.course_id=s.course_id AND v.video_id=s.video_id
                WHERE c.access_type='free' AND instr(s.text,?)>0 ORDER BY c.title LIMIT ?""",
             (query, max(1, min(int(limit), 500)))
         ).fetchall()
-    return [{**dict(r), "time": timestamp(r["start_ms"])} for r in rows]
+    return [{
+        **dict(r),
+        "time": timestamp(r["start_ms"]),
+        "video_url": _video_url(r["course_url"], r["platform"], r["page_index"]),
+    } for r in rows]
 
 
 def get_course(db, course_id):
@@ -1382,6 +1424,9 @@ def _mcp_search_subtitles(db, args):
         "course_title": row["course_title"],
         "platform": row["platform"],
         "course_url": row["course_url"],
+        "video_url": row["video_url"],
+        "page_index": row.get("page_index"),
+        "part_title": row.get("part_title") or "",
         "transcript_type": row.get("transcript_type") or "platform",
     } for row in rows]}
 
@@ -1645,7 +1690,7 @@ def handle_a2a_task(task_data, base_url):
     if courses:
         artifacts.append({"parts": [{"type": "data", "data": {
             "courses":   [{"title": c["title"], "platform": c["platform"], "url": c["url"], "cover_url": c.get("cover_url","")} for c in courses],
-            "subtitles": [{"time": s["time"], "text": s["text"], "course_title": s["course_title"], "course_url": s["course_url"]} for s in subtitles],
+            "subtitles": [{"time": s["time"], "text": s["text"], "course_title": s["course_title"], "course_url": s["course_url"], "video_url": s["video_url"], "page_index": s.get("page_index"), "part_title": s.get("part_title") or ""} for s in subtitles],
         }}]})
 
     return {
@@ -2297,7 +2342,7 @@ class Handler(SimpleHTTPRequestHandler):
                 "conversation_id": conversation_id,
                 "keywords": _subject_terms(message) or _agent_query_terms(message)[:3],
                 "courses":  [{"title": c["title"], "platform": c["platform"], "url": c["url"], "cover_url": c.get("cover_url","")} for c in courses[:3]],
-                "subtitles":[{"time": s["time"], "text": s["text"], "course_title": s["course_title"], "course_url": s["course_url"], "platform": s["platform"], "transcript_type": s.get("transcript_type","")} for s in subtitles[:3]],
+                "subtitles":[{"time": s["time"], "text": s["text"], "course_title": s["course_title"], "course_url": s["course_url"], "video_url": s["video_url"], "page_index": s.get("page_index"), "part_title": s.get("part_title") or "", "platform": s["platform"], "transcript_type": s.get("transcript_type","")} for s in subtitles[:3]],
             })
             return
 

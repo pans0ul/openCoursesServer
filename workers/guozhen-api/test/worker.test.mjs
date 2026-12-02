@@ -181,6 +181,29 @@ test("subtitle search returns time and course fields", async () => {
     assert.equal(body.results[0].time, "01:02:03");
     assert.equal(body.results[0].course_title, "线性代数");
     assert.equal(body.results[0].transcript_type, "asr");
+    assert.equal(body.results[0].video_url, "https://b23.tv/x");
+  } finally {
+    mock.restore();
+  }
+});
+
+test("bilibili subtitle hits point at the correct part", async () => {
+  const mock = mockTurso(() => [{
+    course_title: "数据结构", platform: "B站公开课",
+    course_url: "https://www.bilibili.com/video/BV1nJ411V7bd",
+    cover_url: "", video_id: "BV1nJ411V7bd-141713718", text: "栈和队列",
+    start_ms: 65000, end_ms: 70000, transcript_type: "platform", transcript_model: "",
+    page_index: 12, part_title: "第12讲 栈",
+  }]);
+  try {
+    const response = await worker.fetch(request("/api/search_subtitles?q=栈和队列"), env(), {});
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(
+      body.results[0].video_url,
+      "https://www.bilibili.com/video/BV1nJ411V7bd?p=12",
+    );
+    assert.equal(body.results[0].part_title, "第12讲 栈");
   } finally {
     mock.restore();
   }
@@ -581,7 +604,9 @@ test("apply validates the email and stores a pending application", async () => {
   }), env(), {});
   assert.equal(bad.status, 400);
 
-  const mock = mockTurso(() => []);
+  const mock = mockTurso((stmt) => (
+    stmt.sql.includes("last_insert_rowid") ? [{ app_id: 42 }] : []
+  ));
   try {
     const response = await worker.fetch(new Request("https://guozhen.test/api/apply", {
       method: "POST",
@@ -591,6 +616,7 @@ test("apply validates the email and stores a pending application", async () => {
     assert.equal(response.status, 200);
     const body = await response.json();
     assert.equal(body.ok, true);
+    assert.equal(body.app_id, 42);
     assert.equal(body.email.configured, false);
 
     const insert = mock.calls

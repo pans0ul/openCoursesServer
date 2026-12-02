@@ -191,7 +191,8 @@ function renderSubtitleHits(hits) {
       ${hits.map(h => {
         const secs = Math.floor((h.start_ms||0)/1000);
         const p    = platformFor(h.platform);
-        const link = buildTimestampUrl(h.course_url, h.platform, secs);
+        const videoUrl = h.video_url || h.course_url;
+        const link = buildTimestampUrl(videoUrl, h.platform, secs);
         const can  = supportsDeeplink(h.platform);
         return `<div class="sub-hit">
           ${h.cover_url ? `<img src="${esc(h.cover_url)}" class="sub-cover" loading="lazy" onerror="this.style.display='none'">` : ''}
@@ -204,10 +205,10 @@ function renderSubtitleHits(hits) {
             <p class="sub-meta">
               <span class="sub-ptag" style="background:${p.color}22;color:${p.color}">${esc(displayPlatform(h.platform))}</span>
               ${h.transcript_type === 'asr' ? `<span class="transcript-badge" title="${esc(h.transcript_model || '')}">${tx('AI 转写','AI transcript')}</span>` : ''}
-              ${esc(h.course_title)}
+              ${esc(h.course_title)}${h.part_title ? ` · ${esc(h.part_title)}` : ''}
             </p>
           </div>
-          <a class="sub-jump" href="${esc(h.course_url)}" target="_blank" rel="noopener" title="${tx('前往课程','Open course')}">↗</a>
+          <a class="sub-jump" href="${esc(videoUrl)}" target="_blank" rel="noopener" title="${tx('前往课程','Open course')}">↗</a>
         </div>`;
       }).join('')}
     </div>`;
@@ -495,7 +496,9 @@ document.querySelector('#applySubmit').addEventListener('click', async () => {
       : '我们将在 1–3 个工作日内审核并通过邮件回复。';
     const mailStatus = data.email && data.email.applicant_sent
       ? tx('确认邮件已发送至该邮箱', 'Confirmation email sent')
-      : tx('未发送（邮件服务未配置或发送失败）', 'Not sent (email service unavailable)');
+      : data.email && data.email.configured
+        ? tx('审核结果将通过该邮箱通知', 'Review result will be sent to this email')
+        : tx('未配置邮件服务，请联系管理员查看进度', 'Email service is not configured');
     document.querySelector('#applySuccessMeta').innerHTML = `
       <strong>${language === 'en' ? 'Request ID' : '申请编号'}</strong>：#${data.app_id}<br>
       <strong>${language === 'en' ? 'Plan' : '套餐'}</strong>：${planLabel}<br>
@@ -636,12 +639,12 @@ function agentRefsHtml(courses, subtitles) {
 
   const subItems = (subtitles || []).map(s => {
     const secs = String(s.time || '0:00:00').split(':').reduce((n, x) => n * 60 + Number(x), 0);
-    const link = buildTimestampUrl(s.course_url || '', s.platform || '', secs);
+    const link = buildTimestampUrl(s.video_url || s.course_url || '', s.platform || '', secs);
     const badge = s.transcript_type === 'asr'
       ? ` · <span class="transcript-badge">${tx('AI 转写','AI transcript')}</span>` : '';
     return `<a class="agent-ref agent-ref-sub" href="${esc(link)}" target="_blank" rel="noopener">
       <span class="agent-ref-time">▶ ${esc(s.time)}</span>
-      <span class="agent-ref-body"><strong>${esc(s.text)}</strong><small>${esc(s.course_title)}${badge}</small></span>
+      <span class="agent-ref-body"><strong>${esc(s.text)}</strong><small>${esc(s.course_title)}${s.part_title ? ' · ' + esc(s.part_title) : ''}${badge}</small></span>
     </a>`;
   }).join('');
 

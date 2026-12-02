@@ -32,6 +32,7 @@ TABLE_ORDER = [
     "users",
     "courses",
     "sources",
+    "course_videos",
     "subtitles",
     "course_ratings",
     "user_sessions",

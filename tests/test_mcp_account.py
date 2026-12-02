@@ -149,9 +149,9 @@ class AccountMCPTests(unittest.TestCase):
     def test_a2a_card_lists_all_tools_and_uses_public_url(self):
         status, card, _ = self.request(
             "GET", "/.well-known/agent.json",
-            headers={"Host": "guozhen.kamaday.com", "X-Forwarded-Proto": "https"})
+            headers={"Host": "openeduserver.kamaday.me", "X-Forwarded-Proto": "https"})
         self.assertEqual(status, 200)
-        self.assertEqual(card["url"], "https://guozhen.kamaday.com/a2a")
+        self.assertEqual(card["url"], "https://openeduserver.kamaday.me/a2a")
         self.assertEqual([skill["id"] for skill in card["skills"]], list(server.MCP_TOOLS))
         self.assertEqual(len(card["skills"]), 8)
 
@@ -612,6 +612,7 @@ class McpToolHandlerTests(unittest.TestCase):
             data = server._mcp_search_subtitles(db, {"query": "梯度下降"})
         self.assertEqual(data["count"], 1)
         self.assertEqual(data["segments"][0]["time"], "00:00:01")
+        self.assertEqual(data["segments"][0]["video_url"], "https://example.test/ml")
 
     def test_platform_and_coverage_stats(self):
         with server.connect() as db:
@@ -629,20 +630,20 @@ class McpToolHandlerTests(unittest.TestCase):
 class PublicUrlTests(unittest.TestCase):
     def test_forwarded_headers_and_localhost_defaults(self):
         from types import SimpleNamespace
-        https_handler = SimpleNamespace(headers={"Host": "guozhen.kamaday.com",
+        https_handler = SimpleNamespace(headers={"Host": "openeduserver.kamaday.me",
                                                  "X-Forwarded-Proto": "https"})
         local_handler = SimpleNamespace(headers={"Host": "localhost:8000"})
         with mock.patch.object(server.cfg, "MCP_PUBLIC_URL", ""):
             self.assertEqual(server.mcp_public_url(https_handler),
-                             "https://guozhen.kamaday.com/ai-mcp/streamable/mcp")
+                             "https://openeduserver.kamaday.me/ai-mcp/streamable/mcp")
             self.assertEqual(server.mcp_public_url(local_handler),
                              "http://localhost:8000/ai-mcp/streamable/mcp")
 
     def test_a2a_public_base_url_prefers_site_config(self):
         from types import SimpleNamespace
         handler = SimpleNamespace(headers={"Host": "localhost:8000"})
-        with mock.patch.object(server.cfg, "SITE_PUBLIC_URL", "https://guozhen.kamaday.com/"):
-            self.assertEqual(server.public_base_url(handler), "https://guozhen.kamaday.com")
+        with mock.patch.object(server.cfg, "SITE_PUBLIC_URL", "https://openeduserver.kamaday.me/"):
+            self.assertEqual(server.public_base_url(handler), "https://openeduserver.kamaday.me")
         with mock.patch.object(server.cfg, "SITE_PUBLIC_URL", ""), \
                 mock.patch.object(server.cfg, "MCP_PUBLIC_URL", ""):
             self.assertEqual(server.mcp_public_url(handler),
@@ -652,9 +653,9 @@ class PublicUrlTests(unittest.TestCase):
         from types import SimpleNamespace
         handler = SimpleNamespace(headers={"Host": "localhost:8000"})
         with mock.patch.object(server.cfg, "MCP_PUBLIC_URL",
-                               "https://guozhen.kamaday.com/ai-mcp/streamable/mcp"):
+                               "https://openeduserver.kamaday.me/ai-mcp/streamable/mcp"):
             self.assertEqual(server.mcp_public_url(handler),
-                             "https://guozhen.kamaday.com/ai-mcp/streamable/mcp")
+                             "https://openeduserver.kamaday.me/ai-mcp/streamable/mcp")
 
 
 class ClientIpTests(unittest.TestCase):

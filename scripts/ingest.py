@@ -275,6 +275,19 @@ def import_captions(path):
                        (cid, row.get("video_id", ""), row["text"], row["start_ms"], row.get("end_ms", 0), row.get("source_url", "")))
             db.execute("INSERT INTO subtitle_search(text,course_id,video_id,start_ms,end_ms) VALUES(?,?,?,?,?)",
                        (row["text"], cid, row.get("video_id", ""), row["start_ms"], row.get("end_ms", 0)))
+            page_index = row.get("page_index")
+            part_title = row.get("part_title", "")
+            if page_index is not None and row.get("video_id"):
+                if not isinstance(page_index, int) or page_index < 1:
+                    raise ValueError(f"第 {lineno} 行 page_index 必须是 >=1 的整数")
+                if not isinstance(part_title, str):
+                    raise ValueError(f"第 {lineno} 行 part_title 必须是字符串")
+                db.execute("""
+                    INSERT INTO course_videos(course_id,video_id,page_index,part_title)
+                    VALUES(?,?,?,?)
+                    ON CONFLICT(course_id,video_id) DO UPDATE SET
+                        page_index=excluded.page_index, part_title=excluded.part_title
+                """, (cid, row["video_id"], page_index, part_title))
             added += 1
     return added
 

@@ -347,16 +347,20 @@ export async function handleApply(request, env) {
 
   const now = new Date().toISOString();
   const applicant = await currentUser(request, env).catch(() => null);
-  await turso(env, [{
-    sql: `INSERT INTO access_applications(type,name,contact,platform,api_endpoint,description,
-            plan,status,created_at,user_id)
-          VALUES(?,?,?,?,?,?,?,'pending',?,?)`,
-    args: [type, name.slice(0, 80), contact, platform, endpoint, description, plan, now,
-      applicant?.id ?? null],
-  }]);
+  const [, idRows] = await turso(env, [
+    {
+      sql: `INSERT INTO access_applications(type,name,contact,platform,api_endpoint,description,
+              plan,status,created_at,user_id)
+            VALUES(?,?,?,?,?,?,?,'pending',?,?)`,
+      args: [type, name.slice(0, 80), contact, platform, endpoint, description, plan, now,
+        applicant?.id ?? null],
+    },
+    { sql: "SELECT last_insert_rowid() AS app_id" },
+  ]);
 
   return json({
     ok: true,
+    app_id: Number(idRows[0]?.app_id || 0) || null,
     message: "申请已提交，审核结果会通过邮件通知。",
     plan: PLANS[plan],
     email: { configured: mailConfigured(env), applicant_sent: false },

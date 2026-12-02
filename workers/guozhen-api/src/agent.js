@@ -1,7 +1,7 @@
 /** Agent 问答：Turso 检索课程/字幕 + OpenRouter 生成回答（边缘版）。 */
 
 import { AGENT_TERMS } from "./agent-terms.js";
-import { ftsQuery, json, timestamp } from "./shared.js";
+import { ftsQuery, json, timestamp, videoUrl } from "./shared.js";
 import { turso } from "./turso.js";
 
 const MAX_HISTORY = 8;
@@ -131,6 +131,9 @@ export async function handleAgent(request, env) {
       text: subtitle.text,
       course_title: subtitle.course_title,
       course_url: subtitle.course_url,
+      video_url: subtitle.video_url || subtitle.course_url,
+      page_index: subtitle.page_index ?? null,
+      part_title: subtitle.part_title || "",
       platform: subtitle.platform,
       transcript_type: subtitle.transcript_type || "",
     })),
@@ -287,17 +290,23 @@ async function searchAgentSubtitles(env, message, limit) {
     const [rows] = await turso(env, [{
       sql: `SELECT c.title AS course_title, c.platform, c.url AS course_url,
                    c.cover_url, f.video_id, f.text, f.start_ms, f.end_ms,
-                   s.transcript_type, s.transcript_model
+                   s.transcript_type, s.transcript_model,
+                   v.page_index, v.part_title
             FROM subtitle_search f
             JOIN subtitles s ON s.course_id=f.course_id AND s.video_id=f.video_id
               AND s.start_ms=f.start_ms AND s.end_ms=f.end_ms AND s.text=f.text
             JOIN courses c ON c.id=f.course_id
+            LEFT JOIN course_videos v ON v.course_id=f.course_id AND v.video_id=f.video_id
             WHERE c.access_type='free' AND subtitle_search MATCH ?
             ORDER BY c.title LIMIT ?`,
       args: [ftsQuery(term), limit],
     }]);
     if (rows.length) {
-      return rows.map((row) => ({ ...row, time: timestamp(row.start_ms) }));
+      return rows.map((row) => ({
+        ...row,
+        time: timestamp(row.start_ms),
+        video_url: videoUrl(row.course_url, row.platform, row.page_index),
+      }));
     }
   }
   return [];

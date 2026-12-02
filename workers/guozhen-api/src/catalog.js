@@ -1,6 +1,6 @@
 /** 公开课数据访问：REST 与 MCP 工具共用的检索/统计查询。 */
 
-import { ftsQuery, timestamp } from "./shared.js";
+import { ftsQuery, timestamp, videoUrl } from "./shared.js";
 import { turso } from "./turso.js";
 import { TAXONOMY, classifyCourse } from "./taxonomy.js";
 
@@ -81,16 +81,22 @@ export async function searchSubtitles(env, options = {}) {
   const [rows] = await turso(env, [{
     sql: `SELECT c.title AS course_title, c.platform, c.url AS course_url,
                  c.cover_url, f.video_id, f.text, f.start_ms, f.end_ms,
-                 s.transcript_type, s.transcript_model
+                 s.transcript_type, s.transcript_model,
+                 v.page_index, v.part_title
           FROM subtitle_search f
           JOIN subtitles s ON s.course_id=f.course_id AND s.video_id=f.video_id
             AND s.start_ms=f.start_ms AND s.end_ms=f.end_ms AND s.text=f.text
           JOIN courses c ON c.id=f.course_id
+          LEFT JOIN course_videos v ON v.course_id=f.course_id AND v.video_id=f.video_id
           WHERE c.access_type='free' AND subtitle_search MATCH ?
           ORDER BY c.title LIMIT ?`,
     args: [ftsQuery(query), limit],
   }]);
-  return rows.map((row) => ({ ...row, time: timestamp(row.start_ms) }));
+  return rows.map((row) => ({
+    ...row,
+    time: timestamp(row.start_ms),
+    video_url: videoUrl(row.course_url, row.platform, row.page_index),
+  }));
 }
 
 /** 单门课程详情，附带字幕统计。 */

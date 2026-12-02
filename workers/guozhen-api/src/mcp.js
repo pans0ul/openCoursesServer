@@ -54,6 +54,9 @@ const HANDLERS = {
         course_title: row.course_title,
         platform: row.platform,
         course_url: row.course_url,
+        video_url: row.video_url,
+        page_index: row.page_index ?? null,
+        part_title: row.part_title || "",
         transcript_type: row.transcript_type || "platform",
       })),
     };

@@ -3,7 +3,7 @@
 B站公开课字幕爬取适配器
 - 通过关键词搜索公开课视频，或直接指定 BV 号 / 合集 ID
 - 获取视频 CC 字幕（含时间戳），写入 subtitle_search 表
-- 跳转链接：https://www.bilibili.com/video/BVxxx?t=秒数
+- 跳转链接：https://www.bilibili.com/video/BVxxx?p=分P&t=秒数
 
 字幕接口说明：
   B站 CC 字幕需要登录态。请将自己账号的 SESSDATA Cookie 设置为环境变量：
@@ -107,7 +107,8 @@ def video_info(s, bvid):
     v = r["data"]
     title = re.sub(r"<[^>]+>", "", v.get("title", "")).strip()
     cover_url = v.get("pic", "")
-    pages = [(p["cid"], re.sub(r"<[^>]+>", "", p.get("part") or title)) for p in v.get("pages", [])]
+    pages = [(int(p.get("page") or index), p["cid"], re.sub(r"<[^>]+>", "", p.get("part") or title))
+             for index, p in enumerate(v.get("pages", []), start=1)]
     return (title, v.get("owner", {}).get("name", ""), v.get("tname", "公开课"),
             cover_url, pages, v.get("stat", {}))
 
@@ -218,6 +219,18 @@ def store_video(db, bvid, title, owner, category, cover_url="", statistics=None)
     return cid
 
 
+def store_video_parts(db, course_cid, bvid, pages):
+    """记录 B站分P序号与标题，供字幕命中后跳转到正确分P。"""
+    for page_index, page_cid, part_title in pages:
+        video_id = f"{bvid}-{page_cid}"
+        db.execute("""
+            INSERT INTO course_videos(course_id,video_id,page_index,part_title)
+            VALUES(?,?,?,?)
+            ON CONFLICT(course_id,video_id) DO UPDATE SET
+                page_index=excluded.page_index, part_title=excluded.part_title
+        """, (course_cid, video_id, page_index, part_title))
+
+
 def refresh_stats(s):
     with connect() as db:
         rows = db.execute("SELECT url FROM courses WHERE platform='B站公开课'").fetchall()
@@ -301,7 +314,7 @@ def export_bvids(s, bvids, output, verbose=True):
                           "course_type": course_type_for(title), "access_type": "free"}
                 if verbose:
                     print(f"  ✓ {bvid}  {title[:45]}  ({len(pages)}P)")
-                for page_cid, part_title in pages:
+                for page_index, page_cid, part_title in pages:
                     time.sleep(0.5)
                     urls = subtitle_urls(s, bvid, page_cid)
                     if not urls:
@@ -320,6 +333,8 @@ def export_bvids(s, bvids, output, verbose=True):
                             fp.write(json.dumps({
                                 "course": course,
                                 "video_id": video_id,
+                                "page_index": page_index,
+                                "part_title": part_title,
                                 "start_ms": start_ms,
                                 "end_ms":   end_ms,
                                 "text":     text,
@@ -354,11 +369,12 @@ def ingest_bvids(s, bvids, verbose=True):
                     continue
                 title, owner, category, cover_url, pages, statistics = info
                 course_cid = store_video(db, bvid, title, owner, category, cover_url, statistics)
+                store_video_parts(db, course_cid, bvid, pages)
                 total_courses += 1
                 if verbose:
                     print(f"  ✓ {bvid}  {title[:45]}  ({len(pages)}P)")
 
-                for page_cid, part_title in pages:
+                for page_index, page_cid, part_title in pages:
                     time.sleep(0.5)
                     urls = subtitle_urls(s, bvid, page_cid)
                     if not urls:
