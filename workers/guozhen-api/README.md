@@ -12,6 +12,7 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
 | `GET /api/search` | 课程搜索（`q` / `category` / `platform` / `limit`） |
 | `GET /api/search_subtitles` | 字幕搜索（`q` / `limit`） |
 | `POST /api/agent` | Agent 问答（`message` / `conversation_id`），Turso 检索 + OpenRouter |
+| `GET /api/auth/providers` | 已配置的登录方式（不查库，供登录卡片决定显示 OAuth 还是邮箱表单） |
 | `GET /api/auth/github/start` | GitHub OAuth 登录入口（302 到 GitHub） |
 | `GET /api/auth/github/callback` | GitHub 回调，换 token → 建会话 → 302 回 `/account` |
 | `GET /api/auth/google/start` · `callback` | Google 登录（未配置密钥时返回 503） |

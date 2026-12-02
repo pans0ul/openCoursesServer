@@ -64,6 +64,11 @@ async function routeApi(request, env, url, path) {
     return handleAgent(request, env);
   }
 
+  if (path === "/api/auth/providers") {
+    if (method !== "GET") return json({ error: "该接口只支持 GET" }, 405);
+    return json({ providers: oauthProviders(env).map((item) => item.id) });
+  }
+
   const oauthMatch = path.match(/^\/api\/auth\/([a-z]+)\/(start|callback)$/);
   if (oauthMatch && OAUTH_PROVIDER_IDS.includes(oauthMatch[1])) {
     if (method !== "GET" && method !== "HEAD") {

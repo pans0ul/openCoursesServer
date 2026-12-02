@@ -16,6 +16,7 @@ const state = {
   days: 30,
   capsKey: null,
   authMode: 'login',
+  authProviders: [],
 };
 
 // ── 中英切换 ────────────────────────────────────────────────────────────
@@ -29,9 +30,9 @@ const ACCOUNT_EN = {
   '登录账户': 'Sign in',
   '登录后可管理账户、评分与接入申请。':
     'Sign in to manage your account, ratings, and access requests.',
+  '正在加载登录方式…': 'Loading sign-in options…',
   '用 GitHub 登录': 'Continue with GitHub',
   '用 Google 登录': 'Continue with Google',
-  '或使用邮箱': 'or use email',
   '登录已过期，请重新点击登录按钮。': 'Sign-in expired. Please try again.',
   '第三方登录失败，请稍后重试。': 'Sign-in failed. Please try again later.',
   '登录失败，请重试。': 'Sign-in failed. Please retry.',
@@ -334,21 +335,27 @@ function applyCapabilities(account) {
   }
 }
 
-// ── 登录方式：OAuth 可用时隐藏邮箱密码表单 ───────────────────────────────
-// Worker 返回 oauth_providers；源站没有该字段，继续用邮箱密码登录。
+// ── 登录方式：先探测再渲染，避免先闪出邮箱表单 ────────────────────────────
+// Worker 提供 /api/auth/providers；源站没有该接口（404），继续用邮箱密码登录。
+// 不用 /api/health：它要统计 150 万行字幕，慢到会让登录卡片空白几秒。
 
 async function setupAuthOptions() {
+  let providers = [];
   try {
-    const health = await api('/api/health');
-    const providers = Array.isArray(health.oauth_providers) ? health.oauth_providers : [];
-    if (!providers.length) return;
+    const data = await api('/api/auth/providers');
+    providers = Array.isArray(data.providers) ? data.providers : [];
+  } catch (_) { /* 探测失败按无 OAuth 处理，保留邮箱密码表单 */ }
+
+  state.authProviders = providers;
+  if (providers.length) {
     $('#oauthBox').hidden = false;
-    $('#oauthDivider').hidden = false;
     $('#authForm').hidden = true;
     $('#oauthGithub').hidden = !providers.includes('github');
     $('#oauthGoogle').hidden = !providers.includes('google');
-    applyI18n();
-  } catch (_) { /* 健康检查失败时保留邮箱密码表单 */ }
+  }
+  $('#gateLoading').hidden = true;
+  $('#gateBody').hidden = false;
+  applyI18n();
 }
 
 function setAuthMode(mode) {

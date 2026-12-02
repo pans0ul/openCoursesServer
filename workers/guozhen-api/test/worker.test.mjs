@@ -585,3 +585,34 @@ test("apply rejects an enterprise plan for a personal application", async () => 
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /个人申请不能选择企业套餐/);
 });
+
+test("auth providers endpoint lists configured logins without touching Turso", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(
+      new Request("https://guozhen.test/api/auth/providers"), oauthEnv(), {});
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { providers: ["github"] });
+    assert.equal(mock.calls.length, 0);
+
+    const withGoogle = { ...oauthEnv(), GOOGLE_OAUTH_CLIENT_ID: "g-id", GOOGLE_OAUTH_CLIENT_SECRET: "g-secret" };
+    const both = await worker.fetch(
+      new Request("https://guozhen.test/api/auth/providers"), withGoogle, {});
+    assert.deepEqual(await both.json(), { providers: ["github", "google"] });
+
+    const empty = await worker.fetch(
+      new Request("https://guozhen.test/api/auth/providers"), env(), {});
+    assert.deepEqual(await empty.json(), { providers: [] });
+  } finally {
+    mock.restore();
+  }
+});
+
+test("auth providers endpoint rejects non-GET", async () => {
+  const response = await worker.fetch(new Request("https://guozhen.test/api/auth/providers", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{}",
+  }), env(), {});
+  assert.equal(response.status, 405);
+});

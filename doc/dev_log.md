@@ -263,6 +263,9 @@
   并带上 `redirect_uri=https://openeduserver.kamaday.me/api/auth/<provider>/callback`。
 - **测试**：Worker 25 个（新增 OAuth 开始/回调/state 校验/账户/评分/申请 11 个），
   Python 117 个全通过。
+- **登录卡片**：`/account` 先探测登录方式再渲染，探测期间显示「正在加载登录方式…」，
+  不再先闪出邮箱表单；探测走新增的轻量接口 `GET /api/auth/providers`（不查 Turso），
+  避免用 `/api/health`（要统计 150 万行字幕，实测 1.7s）。
 - **运维**：两个早期测试账号（`pans0ul@163.comm` id=1、`pans0ul@163.com` id=2）已连同
   API Key / 会话 / OAuth 身份一并删除，备份在 `data/backups/`（已 gitignore）；下次 OAuth
   登录会按邮箱重新建号。

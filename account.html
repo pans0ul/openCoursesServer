@@ -154,7 +154,7 @@
     .gate-card input:focus{outline:none;border-color:var(--blue);box-shadow:inset 0 0 0 1px var(--blue)}
     .gate-card .btn{width:100%;margin-top:4px}
     .gate-oauth{display:flex;flex-direction:column;gap:10px}
-    .gate-divider{margin:16px 0 4px!important;font-size:12px!important;color:var(--stone)!important}
+    .gate-loading{margin:18px 0 0!important;font-size:13px!important;color:var(--stone)!important}
     .gate-error{margin:14px 0 0!important;color:var(--coral-dark)!important;font-size:13px;line-height:1.5}
 
     /* 弹窗：elevation 4 */
@@ -241,21 +241,23 @@
         <img src="/logos/guozhen.svg?v=20261129" alt="果真Server logo" class="gate-logo" width="44" height="44"/>
         <h1>登录账户</h1>
         <p>登录后可管理账户、评分与接入申请。</p>
-        <div class="gate-oauth" id="oauthBox" hidden>
-          <a class="btn btn-dark" id="oauthGithub" href="/api/auth/github/start">用 GitHub 登录</a>
-          <a class="btn" id="oauthGoogle" href="/api/auth/google/start">用 Google 登录</a>
-        </div>
-        <p class="gate-divider" id="oauthDivider" hidden>或使用邮箱</p>
-        <form id="authForm">
-          <div class="gate-tabs">
-            <button type="button" class="active" data-mode="login">登录</button>
-            <button type="button" data-mode="register">注册</button>
+        <p class="gate-loading" id="gateLoading">正在加载登录方式…</p>
+        <div id="gateBody" hidden>
+          <div class="gate-oauth" id="oauthBox" hidden>
+            <a class="btn btn-dark" id="oauthGithub" href="/api/auth/github/start">用 GitHub 登录</a>
+            <a class="btn" id="oauthGoogle" href="/api/auth/google/start">用 Google 登录</a>
           </div>
-          <input id="authName" placeholder="昵称" autocomplete="nickname" hidden/>
-          <input id="authEmail" type="email" placeholder="邮箱" autocomplete="email" required/>
-          <input id="authPassword" type="password" placeholder="密码（至少 8 位）" autocomplete="current-password" required/>
-          <button class="btn btn-dark" id="authSubmit" type="submit">登录</button>
-        </form>
+          <form id="authForm">
+            <div class="gate-tabs">
+              <button type="button" class="active" data-mode="login">登录</button>
+              <button type="button" data-mode="register">注册</button>
+            </div>
+            <input id="authName" placeholder="昵称" autocomplete="nickname" hidden/>
+            <input id="authEmail" type="email" placeholder="邮箱" autocomplete="email" required/>
+            <input id="authPassword" type="password" placeholder="密码（至少 8 位）" autocomplete="current-password" required/>
+            <button class="btn btn-dark" id="authSubmit" type="submit">登录</button>
+          </form>
+        </div>
         <p class="gate-error" id="authError" hidden></p>
       </div>
     </section>
