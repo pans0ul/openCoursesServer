@@ -105,7 +105,8 @@ python3 scripts/transcribe_audio.py \
 
 ## 如何贡献
 
-完整的数据标准、JSONL 字段、检查命令和 PR 约定见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+完整的数据标准、JSONL 字段、检查命令和 PR 约定见
+[贡献指南（中文）](CONTRIBUTING.md) 或 [Contributing Guide（English）](CONTRIBUTING.en.md)。
 
 ### 方式一：推荐课程（零门槛）
 
@@ -257,7 +258,11 @@ MCP 与 A2A 使用同一个 Key：在账户页「API Key 管理」里按 Key 开
 
 ## 合作与支持
 
-项目当前需要的资源、合作方式、边界和接入流程见 [doc/partnership.md](doc/partnership.md)。
+项目当前需要的资源、合作方式、边界和联系方式：
+
+- [合作与资源需求（中文）](doc/partnership.md)
+- [Partnership and Resource Needs（English）](doc/partnership.en.md)
+
 优先通过 GitHub Issue（标题以 `[合作]` 开头）或站点「申请接入」联系。
 
 ---

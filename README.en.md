@@ -11,7 +11,7 @@ subtitle text, and jumps straight to the matching playback position when a subti
   moment on Bilibili / YouTube
 
 > Deeper docs (`doc/deploy.md`, `doc/turso.md`, `doc/release.md`,
-> `doc/mvp_course_taxonomy_draft.md`, `doc/partnership.md`) are currently Chinese-only.
+> `doc/mvp_course_taxonomy_draft.md`) are currently Chinese-only.
 
 ---
 
@@ -288,9 +288,12 @@ application notice to `APPLY_NOTIFY_EMAIL` (falling back to `ADMIN_EMAILS` on th
 
 ## Partnership and support
 
-Resources we need, ways to collaborate, boundaries, and the onboarding flow are described in
-[doc/partnership.md](doc/partnership.md) (Chinese). Prefer a GitHub issue titled with `[合作]` or
-the site's "Apply for access" form.
+Resources we need, ways to collaborate, boundaries, and contact details:
+
+- [Partnership and Resource Needs (English)](doc/partnership.en.md)
+- [合作与资源需求（中文）](doc/partnership.md)
+
+Prefer a GitHub issue titled with `[合作]` or the site's "Apply for access" form.
 
 ---
 
