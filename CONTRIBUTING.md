@@ -1,5 +1,7 @@
 # 贡献指南
 
+**中文** | [English](CONTRIBUTING.en.md)
+
 感谢你帮助补全公开课索引。参与前请先阅读本文件和
 [课程目录与收录标准](doc/mvp_course_taxonomy_draft.md)。
 
