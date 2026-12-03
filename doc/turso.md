@@ -248,6 +248,11 @@ B站分P映射表 `course_videos(course_id,video_id,page_index,part_title)`：
 新抓取 B站字幕时 `ingest_bilibili.py` 会自动写入。搜索返回的 `video_url`
 会带 `?p=分P序号`，避免多分P课程跳到第 1 P。
 
+YouTube 字幕回填：`python3 scripts/backfill_youtube_subtitles.py` 用 `yt-dlp`
+拉取缺失课程的 `en-orig` / `zh-Hans` 字幕（只处理没有字幕的课程，可重复执行）；
+再跑 `python3 scripts/sync_youtube_subtitles_turso.py`，按课程幂等替换 Turso
+里的字幕行，只同步本地与线上条数不一致的课程，不重导整库。
+
 ## 9. 数据更新
 
 改完源站数据库后的同步顺序：

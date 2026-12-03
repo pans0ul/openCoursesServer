@@ -68,6 +68,14 @@ python3 scripts/ingest_bilibili.py --refresh-stats
 
 # 旧库补齐 B站分P映射（新抓取会自动写入）
 python3 scripts/backfill_bilibili_parts.py
+
+# 回填 YouTube 缺失字幕（yt-dlp，可重复执行；只处理没有字幕的课程）
+python3 scripts/backfill_youtube_subtitles.py --dry-run
+python3 scripts/backfill_youtube_subtitles.py
+
+# 把新字幕增量同步到 Turso（只同步条数不一致的课程，不重导整库）
+python3 scripts/sync_youtube_subtitles_turso.py --dry-run
+python3 scripts/sync_youtube_subtitles_turso.py
 ```
 
 搜索命中会返回 `video_url`：B站多分P课程自动带上 `?p=分P序号`，
