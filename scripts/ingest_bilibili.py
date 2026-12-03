@@ -211,7 +211,8 @@ def store_video(db, bvid, title, owner, category, cover_url="", statistics=None)
             cover_url=excluded.cover_url,
             updated_at=excluded.updated_at,view_count=excluded.view_count,like_count=excluded.like_count,
             comment_count=excluded.comment_count,favorite_count=excluded.favorite_count,
-            metrics_checked_at=excluded.metrics_checked_at
+            metrics_checked_at=excluded.metrics_checked_at,
+            availability='ok', availability_detail=''
     """, (cid, "B站公开课", title, owner, "", subject, subcategory, json.dumps(classics_tags(title), ensure_ascii=False), course_type_for(title),
           "free", url, url, "", cover_url, now,
           (statistics or {}).get("view"), (statistics or {}).get("like"),
@@ -224,10 +225,11 @@ def store_video_parts(db, course_cid, bvid, pages):
     for page_index, page_cid, part_title in pages:
         video_id = f"{bvid}-{page_cid}"
         db.execute("""
-            INSERT INTO course_videos(course_id,video_id,page_index,part_title)
-            VALUES(?,?,?,?)
+            INSERT INTO course_videos(course_id,video_id,page_index,part_title,available)
+            VALUES(?,?,?,?,1)
             ON CONFLICT(course_id,video_id) DO UPDATE SET
-                page_index=excluded.page_index, part_title=excluded.part_title
+                page_index=excluded.page_index, part_title=excluded.part_title,
+                available=1
         """, (course_cid, video_id, page_index, part_title))
 
 

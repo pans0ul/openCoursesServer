@@ -23,7 +23,7 @@ import { handleAgent } from "./agent.js";
 import { enforceApiKey, handleCreateKey, handleRevokeKey, handleUsage } from "./keys.js";
 import { handleMcp } from "./mcp.js";
 import { handleOAuthCallback, handleOAuthStart, oauthProviders } from "./oauth.js";
-import { corsHeaders, ftsQuery, json, parseLimit, timestamp, videoUrl } from "./shared.js";
+import { AVAILABLE_COURSE, corsHeaders, ftsQuery, json, parseLimit, timestamp, videoUrl } from "./shared.js";
 import { turso } from "./turso.js";
 import { SERVER_VERSION } from "./version.js";
 
@@ -253,7 +253,8 @@ async function searchCourses(env, url, request) {
   if (q) {
     // 不在 subtitles 上做 LIKE：1,588,155 行的全表扫描会把 Turso 免费额度一次打光。
     // 3 字以上用 FTS5 找命中课程，短词只匹配课程元数据。
-    sql += " WHERE c.access_type='free' AND (c.title LIKE ? OR c.teacher LIKE ?"
+    sql += " WHERE c.access_type='free' AND "
+      + `${AVAILABLE_COURSE} AND (c.title LIKE ? OR c.teacher LIKE ?`
       + " OR c.institution LIKE ? OR c.category LIKE ? OR c.subcategory LIKE ?"
       + " OR c.tags LIKE ? OR c.summary LIKE ?";
     for (let i = 0; i < 7; i += 1) args.push(`%${q}%`);
@@ -263,7 +264,7 @@ async function searchCourses(env, url, request) {
     }
     sql += ")";
   } else {
-    sql += " WHERE c.access_type='free'";
+    sql += ` WHERE c.access_type='free' AND ${AVAILABLE_COURSE}`;
   }
   if (category && category !== "全部") {
     sql += " AND c.category LIKE ?";
@@ -296,7 +297,12 @@ async function searchCourses(env, url, request) {
                 ON s.course_id=subtitle_search.course_id AND s.video_id=subtitle_search.video_id
                 AND s.start_ms=subtitle_search.start_ms AND s.end_ms=subtitle_search.end_ms
                 AND s.text=subtitle_search.text
-              WHERE subtitle_search MATCH ? LIMIT 400`,
+              JOIN courses c ON c.id=subtitle_search.course_id
+              LEFT JOIN course_videos v
+                ON v.course_id=subtitle_search.course_id AND v.video_id=subtitle_search.video_id
+              WHERE ${AVAILABLE_COURSE}
+                AND (v.available IS NULL OR v.available=1)
+                AND subtitle_search MATCH ? LIMIT 400`,
         args: [ftsQuery(q)],
       }]).then(([hits]) => hits).catch(() => [])
     : Promise.resolve([]);
@@ -350,7 +356,9 @@ async function searchSubtitles(env, url, request) {
             AND s.start_ms=f.start_ms AND s.end_ms=f.end_ms AND s.text=f.text
           JOIN courses c ON c.id=f.course_id
           LEFT JOIN course_videos v ON v.course_id=f.course_id AND v.video_id=f.video_id
-          WHERE c.access_type='free' AND subtitle_search MATCH ?
+          WHERE c.access_type='free' AND ${AVAILABLE_COURSE}
+            AND (v.available IS NULL OR v.available=1)
+            AND subtitle_search MATCH ?
           ORDER BY c.title LIMIT ?`,
     args: [ftsQuery(q), limit],
   }]);

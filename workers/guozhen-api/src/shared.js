@@ -25,6 +25,10 @@ export function ftsQuery(query) {
   return `"${query.replace(/"/g, '""')}"`;
 }
 
+/** 已确认失效或受限的课程不再进入检索结果。 */
+export const AVAILABLE_COURSE =
+  "COALESCE(c.availability,'unknown') NOT IN ('missing','private')";
+
 export function parseLimit(raw, fallback) {
   const value = Number.parseInt(raw ?? "", 10);
   if (!Number.isFinite(value)) return fallback;

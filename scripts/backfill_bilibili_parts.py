@@ -82,10 +82,11 @@ def main():
 def store_parts(db, course_id, bvid, pages):
     for page_index, page_cid, part_title in pages:
         db.execute("""
-            INSERT INTO course_videos(course_id,video_id,page_index,part_title)
-            VALUES(?,?,?,?)
+            INSERT INTO course_videos(course_id,video_id,page_index,part_title,available)
+            VALUES(?,?,?,?,1)
             ON CONFLICT(course_id,video_id) DO UPDATE SET
-                page_index=excluded.page_index, part_title=excluded.part_title
+                page_index=excluded.page_index, part_title=excluded.part_title,
+                available=1
         """, (course_id, f"{bvid}-{page_cid}", page_index, part_title))
 
 

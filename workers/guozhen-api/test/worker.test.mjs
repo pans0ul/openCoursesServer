@@ -209,6 +209,35 @@ test("bilibili subtitle hits point at the correct part", async () => {
   }
 });
 
+test("search skips courses marked missing or private", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(request("/api/search?q=数学"), env(), {});
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.results, []);
+    const sql = mock.calls[0].body.requests[0].stmt.sql;
+    assert.ok(sql.includes("COALESCE(c.availability,'unknown') NOT IN ('missing','private')"));
+  } finally {
+    mock.restore();
+  }
+});
+
+test("subtitle search skips unavailable courses and parts", async () => {
+  const mock = mockTurso(() => []);
+  try {
+    const response = await worker.fetch(request("/api/search_subtitles?q=线性空间"), env(), {});
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.deepEqual(body.results, []);
+    const sql = mock.calls[0].body.requests[0].stmt.sql;
+    assert.ok(sql.includes("COALESCE(c.availability,'unknown') NOT IN ('missing','private')"));
+    assert.ok(sql.includes("v.available IS NULL OR v.available=1"));
+  } finally {
+    mock.restore();
+  }
+});
+
 test("turso failures return JSON 503", async () => {
   const original = globalThis.fetch;
   globalThis.fetch = async () => new Response("boom", { status: 500 });

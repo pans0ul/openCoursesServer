@@ -1,6 +1,6 @@
 /** 公开课数据访问：REST 与 MCP 工具共用的检索/统计查询。 */
 
-import { ftsQuery, timestamp, videoUrl } from "./shared.js";
+import { AVAILABLE_COURSE, ftsQuery, timestamp, videoUrl } from "./shared.js";
 import { turso } from "./turso.js";
 import { TAXONOMY, classifyCourse } from "./taxonomy.js";
 
@@ -32,6 +32,7 @@ export function courseBrief(row) {
     rating: row.rating_value,
     rating_scale: row.rating_scale,
     cover_url: row.cover_url,
+    availability: row.availability ?? "unknown",
   };
 }
 
@@ -51,9 +52,9 @@ export async function searchCourses(env, options = {}) {
       parts.push("c.id IN (SELECT course_id FROM subtitle_search WHERE subtitle_search MATCH ?)");
       args.push(ftsQuery(query));
     }
-    sql += ` WHERE c.access_type='free' AND (${parts.join(" OR ")})`;
+    sql += ` WHERE c.access_type='free' AND ${AVAILABLE_COURSE} AND (${parts.join(" OR ")})`;
   } else {
-    sql += " WHERE c.access_type='free'";
+    sql += ` WHERE c.access_type='free' AND ${AVAILABLE_COURSE}`;
   }
   if (category && category !== "全部") {
     sql += " AND c.category LIKE ?";
@@ -88,7 +89,9 @@ export async function searchSubtitles(env, options = {}) {
             AND s.start_ms=f.start_ms AND s.end_ms=f.end_ms AND s.text=f.text
           JOIN courses c ON c.id=f.course_id
           LEFT JOIN course_videos v ON v.course_id=f.course_id AND v.video_id=f.video_id
-          WHERE c.access_type='free' AND subtitle_search MATCH ?
+          WHERE c.access_type='free' AND ${AVAILABLE_COURSE}
+            AND (v.available IS NULL OR v.available=1)
+            AND subtitle_search MATCH ?
           ORDER BY c.title LIMIT ?`,
     args: [ftsQuery(query), limit],
   }]);

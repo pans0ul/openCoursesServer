@@ -1,7 +1,7 @@
 /** Agent 问答：Turso 检索课程/字幕 + OpenRouter 生成回答（边缘版）。 */
 
 import { AGENT_TERMS } from "./agent-terms.js";
-import { ftsQuery, json, timestamp, videoUrl } from "./shared.js";
+import { AVAILABLE_COURSE, ftsQuery, json, timestamp, videoUrl } from "./shared.js";
 import { turso } from "./turso.js";
 
 const MAX_HISTORY = 8;
@@ -275,7 +275,8 @@ async function searchAgentCourses(env, message, terms, limit) {
   }
   const [rows] = await turso(env, [{
     sql: `SELECT DISTINCT c.* FROM courses c
-          WHERE c.access_type='free' AND (${parts.join(" OR ")})
+          WHERE c.access_type='free' AND ${AVAILABLE_COURSE}
+            AND (${parts.join(" OR ")})
           ORDER BY c.updated_at DESC, c.title LIMIT 100`,
     args,
   }]);
@@ -297,7 +298,9 @@ async function searchAgentSubtitles(env, message, limit) {
               AND s.start_ms=f.start_ms AND s.end_ms=f.end_ms AND s.text=f.text
             JOIN courses c ON c.id=f.course_id
             LEFT JOIN course_videos v ON v.course_id=f.course_id AND v.video_id=f.video_id
-            WHERE c.access_type='free' AND subtitle_search MATCH ?
+            WHERE c.access_type='free' AND ${AVAILABLE_COURSE}
+              AND (v.available IS NULL OR v.available=1)
+              AND subtitle_search MATCH ?
             ORDER BY c.title LIMIT ?`,
       args: [ftsQuery(term), limit],
     }]);

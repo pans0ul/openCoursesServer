@@ -97,7 +97,7 @@ except ImportError:
 DB_PATH = cfg.DB_PATH
 
 # 建表与一次性数据迁移的版本号；改动 schema 或迁移逻辑时 +1
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 # ── 数据库 ────────────────────────────────────────────────────────────────
 def _initialize_database(db):
@@ -127,6 +127,9 @@ def _initialize_database(db):
             source_url TEXT DEFAULT '',
             summary TEXT DEFAULT '',
             cover_url TEXT DEFAULT '',
+            availability TEXT DEFAULT 'unknown',
+            availability_checked_at TEXT DEFAULT '',
+            availability_detail TEXT DEFAULT '',
             updated_at TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS courses_platform ON courses(platform);
@@ -288,10 +291,16 @@ def _initialize_database(db):
         "comment_count": "INTEGER",
         "favorite_count": "INTEGER",
         "metrics_checked_at": "TEXT DEFAULT ''",
+        "availability": "TEXT DEFAULT 'unknown'",
+        "availability_checked_at": "TEXT DEFAULT ''",
+        "availability_detail": "TEXT DEFAULT ''",
     }
     for name, definition in migrations.items():
         if name not in cols:
             db.execute(f"ALTER TABLE courses ADD COLUMN {name} {definition}")
+    video_cols = [r[1] for r in db.execute("PRAGMA table_info(course_videos)")]
+    if "available" not in video_cols:
+        db.execute("ALTER TABLE course_videos ADD COLUMN available INTEGER NOT NULL DEFAULT 1")
     subtitle_cols = [r[1] for r in db.execute("PRAGMA table_info(subtitles)")]
     if "transcript_type" not in subtitle_cols:
         db.execute("ALTER TABLE subtitles ADD COLUMN transcript_type TEXT DEFAULT 'platform'")
@@ -600,11 +609,14 @@ def search(db, query="", category="", platform="", limit=200):
     values = []
     if query:
         sql += (" LEFT JOIN subtitles s ON s.course_id=c.id"
-                " WHERE c.access_type='free' AND (c.title LIKE ? OR c.teacher LIKE ? OR c.institution LIKE ?"
+                " WHERE c.access_type='free'"
+                " AND COALESCE(c.availability,'unknown') NOT IN ('missing','private')"
+                " AND (c.title LIKE ? OR c.teacher LIKE ? OR c.institution LIKE ?"
                 " OR c.category LIKE ? OR c.subcategory LIKE ? OR c.tags LIKE ? OR c.summary LIKE ? OR s.text LIKE ?)")
         values.extend([f"%{query}%"] * 8)
     else:
-        sql += " WHERE c.access_type='free'"
+        sql += (" WHERE c.access_type='free'"
+                " AND COALESCE(c.availability,'unknown') NOT IN ('missing','private')")
     if category and category != "全部":
         sql += " AND c.category LIKE ?"
         values.append(f"%{category}%")
@@ -671,7 +683,10 @@ def search_subtitles(db, query, limit=100):
                        AND s.start_ms=f.start_ms AND s.end_ms=f.end_ms AND s.text=f.text
                    JOIN courses c ON c.id=f.course_id
                    LEFT JOIN course_videos v ON v.course_id=f.course_id AND v.video_id=f.video_id
-                   WHERE c.access_type='free' AND subtitle_search MATCH ? ORDER BY c.title LIMIT ?""",
+                   WHERE c.access_type='free'
+                     AND COALESCE(c.availability,'unknown') NOT IN ('missing','private')
+                     AND (v.available IS NULL OR v.available=1)
+                     AND subtitle_search MATCH ? ORDER BY c.title LIMIT ?""",
                 (f'"{query.replace(chr(34), chr(34)*2)}"', max(1, min(int(limit), 500)))
             ).fetchall()
         except sqlite3.OperationalError:
@@ -684,7 +699,10 @@ def search_subtitles(db, query, limit=100):
                       v.page_index,v.part_title
                FROM subtitles s JOIN courses c ON c.id=s.course_id
                LEFT JOIN course_videos v ON v.course_id=s.course_id AND v.video_id=s.video_id
-               WHERE c.access_type='free' AND instr(s.text,?)>0 ORDER BY c.title LIMIT ?""",
+               WHERE c.access_type='free'
+                 AND COALESCE(c.availability,'unknown') NOT IN ('missing','private')
+                 AND (v.available IS NULL OR v.available=1)
+                 AND instr(s.text,?)>0 ORDER BY c.title LIMIT ?""",
             (query, max(1, min(int(limit), 500)))
         ).fetchall()
     return [{
@@ -944,7 +962,9 @@ def _search_agent_courses(db, message, terms, limit=5):
             values.append(f"%{query}%")
     rows = db.execute(
         f"""SELECT DISTINCT c.* FROM courses c
-            WHERE c.access_type='free' AND ({' OR '.join(parts)})
+            WHERE c.access_type='free'
+              AND COALESCE(c.availability,'unknown') NOT IN ('missing','private')
+              AND ({' OR '.join(parts)})
             ORDER BY c.updated_at DESC, c.title LIMIT 100""",
         values,
     ).fetchall()
@@ -1401,6 +1421,7 @@ def _course_brief(row):
         "rating": row["rating_value"],
         "rating_scale": row["rating_scale"],
         "cover_url": row["cover_url"],
+        "availability": row["availability"] if "availability" in row.keys() else "unknown",
     }
 
 
