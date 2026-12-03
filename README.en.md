@@ -74,11 +74,20 @@ python3 scripts/ingest_bilibili.py --refresh-stats
 
 # Backfill Bilibili part mappings for an existing database (new ingests write this automatically)
 python3 scripts/backfill_bilibili_parts.py
+
+# Check whether Bilibili courses were removed or their parts changed, then update availability
+python3 scripts/check_bilibili_availability.py --dry-run
+python3 scripts/check_bilibili_availability.py
+python3 scripts/sync_video_parts_turso.py        # sync availability and part mappings to Turso
 ```
 
 Search hits include a `video_url`: for multi-part Bilibili courses it carries
 `?p=<part number>` automatically, so a timestamp click lands on the right part. When no mapping
 exists, it falls back to the course root URL.
+
+`check_bilibili_availability.py` marks courses that were removed (`missing`) or restricted
+(`private`), as well as parts that disappeared. Course and subtitle search skip those results
+automatically, but subtitles are never deleted.
 
 YouTube public statistics need refreshing at least every 30 days; those numbers are shown per
 video and are never summed across videos. Course stars only show real platform ratings and their

@@ -69,6 +69,11 @@ python3 scripts/ingest_bilibili.py --refresh-stats
 # 旧库补齐 B站分P映射（新抓取会自动写入）
 python3 scripts/backfill_bilibili_parts.py
 
+# 检测 B站课程是否下架 / 分P是否变化，并更新可用性标记
+python3 scripts/check_bilibili_availability.py --dry-run
+python3 scripts/check_bilibili_availability.py
+python3 scripts/sync_video_parts_turso.py        # 同步可用性与分P到 Turso
+
 # 回填 YouTube 缺失字幕（yt-dlp，可重复执行；只处理没有字幕的课程）
 python3 scripts/backfill_youtube_subtitles.py --dry-run
 python3 scripts/backfill_youtube_subtitles.py
@@ -80,6 +85,9 @@ python3 scripts/sync_youtube_subtitles_turso.py
 
 搜索命中会返回 `video_url`：B站多分P课程自动带上 `?p=分P序号`，
 点击时间戳可落到正确分P；没有映射时回退到课程根链接。
+
+`check_bilibili_availability.py` 会把已下架（`missing`）和受限（`private`）的课程、
+以及已消失的分P标记出来；课程与字幕搜索会自动跳过这些结果，但不会删除字幕。
 
 YouTube 公开统计数据需要至少每 30 天刷新一次；这些数据按单个视频展示，不跨视频汇总。课程星级只展示平台真实评分及其来源，不从播放量或点赞数推算。
 

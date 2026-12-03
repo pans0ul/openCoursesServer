@@ -1,0 +1,1760 @@
+openapi: 3.0.3
+
+info:
+  title: 果真Server 公开课索引 API
+  version: 1.13.1
+  description: |
+    果真Server 公开课索引服务的 HTTP / MCP / A2A 接口。
+
+    服务有两套后端：
+    - 源站：`scripts/server.py`，功能最全；
+    - 边缘：`workers/guozhen-api`，线上主入口，已迁移的子集。
+
+    每个操作通过 `x-availability` 标注可用后端（`source` / `edge`）。
+    未迁移到边缘的接口会返回 404（GET）或 501（非 GET）。
+
+    版本说明：边缘 Worker 当前为 `1.13.1`，源站 `scripts/server.py` 当前为 `1.7.0`，
+    `/api/health` 与 Agent Card 的 `version` 字段会返回各自部署版本。
+
+    认证：
+    - 会话 Cookie：账户、Key、用量、评分、管理端；
+    - `Authorization: Bearer gzs_...`：REST 搜索 / Agent；
+    - `x-api-key: gzs_...`：MCP / A2A。
+  contact:
+    name: 果真Server
+    url: https://openeduserver.kamaday.me
+  license:
+    name: MIT
+
+servers:
+  - url: http://127.0.0.1:8000
+    description: 源站（本地默认）
+  - url: https://openeduserver.kamaday.me
+    description: 线上边缘 Worker
+
+tags:
+  - name: 系统
+  - name: 公开数据
+  - name: 认证
+  - name: 账户
+  - name: 管理
+  - name: 业务
+  - name: MCP
+  - name: A2A
+
+security: []
+
+paths:
+  /api/health:
+    get:
+      tags: [系统]
+      summary: 健康检查
+      description: 返回版本、索引数量、来源、LLM 与协议地址。
+      operationId: getHealth
+      x-availability: [source, edge]
+      responses:
+        '200':
+          description: 服务状态
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+
+  /api/search:
+    get:
+      tags: [公开数据]
+      summary: 课程搜索
+      description: |
+        按关键词搜索免费公开课。关键词会匹配标题、教师、机构、分类、标签、简介和字幕。
+        登录后返回 `my_rating`；关键词长度 ≥ 3 时尝试返回字幕命中 `hits`。
+      operationId: searchCourses
+      x-availability: [source, edge]
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          schema: { type: string }
+          description: 搜索关键词
+        - name: category
+          in: query
+          schema: { type: string }
+          description: 一级学科，`全部` 表示不过滤
+        - name: platform
+          in: query
+          schema: { type: string }
+          description: 平台，如 `B站公开课`
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 200
+      responses:
+        '200':
+          description: 搜索结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/search_subtitles:
+    get:
+      tags: [公开数据]
+      summary: 字幕全文搜索
+      description: |
+        在视频字幕中检索，返回时间戳、课程和视频跳转链接。
+        B 站多分 P 课程会返回带 `?p=N` 的 `video_url`。
+        边缘版要求关键词至少 3 个字符。
+      operationId: searchSubtitles
+      x-availability: [source, edge]
+      security:
+        - {}
+        - bearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string }
+          description: 字幕关键词
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: 字幕搜索结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubtitleSearchResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/agent:
+    post:
+      tags: [公开数据]
+      summary: 课程问答 Agent
+      description: |
+        检索站内课程与字幕后由 LLM 回答，附课程/字幕引用。
+        与课程无关的问题会返回固定引导语且不调用模型。匿名按 IP 限流。
+      operationId: askAgent
+      x-availability: [source, edge]
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentRequest'
+      responses:
+        '200':
+          description: 回答结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/taxonomy:
+    get:
+      tags: [公开数据]
+      summary: 学科目录
+      description: 返回一级/二级学科目录。仅源站提供。
+      operationId: getTaxonomy
+      x-availability: [source]
+      responses:
+        '200':
+          description: 学科目录
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxonomyResponse'
+
+  /api/coverage:
+    get:
+      tags: [公开数据]
+      summary: 学科覆盖统计
+      description: 按一级/二级学科统计课程、可检索字幕课程和已评分课程数量。仅源站提供。
+      operationId: getCoverage
+      x-availability: [source]
+      responses:
+        '200':
+          description: 覆盖统计
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoverageResponse'
+
+  /api/plans:
+    get:
+      tags: [公开数据]
+      summary: 接入套餐列表
+      description: 返回所有套餐配置。仅源站提供。
+      operationId: getPlans
+      x-availability: [source]
+      responses:
+        '200':
+          description: 套餐列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlansResponse'
+
+  /api/auth/register:
+    post:
+      tags: [认证]
+      summary: 邮箱密码注册
+      description: 注册成功会设置 30 天 HttpOnly 会话 Cookie。仅源站提供。
+      operationId: register
+      x-availability: [source]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: 注册成功
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: 邮箱已注册
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/auth/login:
+    post:
+      tags: [认证]
+      summary: 邮箱密码登录
+      description: 登录成功会设置 30 天 HttpOnly 会话 Cookie。仅源站提供。
+      operationId: login
+      x-availability: [source]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/auth/logout:
+    post:
+      tags: [认证]
+      summary: 退出登录
+      description: 删除会话并清除 Cookie。
+      operationId: logout
+      x-availability: [source, edge]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: 已退出
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+
+  /api/auth/providers:
+    get:
+      tags: [认证]
+      summary: 可用登录方式
+      description: 返回已配置的 OAuth provider 和邮箱验证码登录是否可用。仅边缘提供。
+      operationId: getAuthProviders
+      x-availability: [edge]
+      responses:
+        '200':
+          description: 登录方式
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProvidersResponse'
+
+  /api/auth/email/start:
+    post:
+      tags: [认证]
+      summary: 发送邮箱验证码
+      description: 发送 6 位验证码，10 分钟有效，60 秒内不可重复发送。仅边缘提供。
+      operationId: startEmailLogin
+      x-availability: [edge]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailStartRequest'
+      responses:
+        '200':
+          description: 验证码已发送
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EmailStartResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '502':
+          description: 邮件发送失败
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 邮件服务未配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/email/verify:
+    post:
+      tags: [认证]
+      summary: 邮箱验证码登录
+      description: 校验验证码，自动创建账号并设置会话 Cookie。仅边缘提供。
+      operationId: verifyEmailLogin
+      x-availability: [edge]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmailVerifyRequest'
+      responses:
+        '200':
+          description: 登录成功
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          description: 邮件服务未配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/{provider}/start:
+    get:
+      tags: [认证]
+      summary: OAuth 跳转
+      description: 跳转到 GitHub / Google 授权页。仅边缘提供。
+      operationId: oauthStart
+      x-availability: [edge]
+      parameters:
+        - $ref: '#/components/parameters/OAuthProvider'
+      responses:
+        '302':
+          description: 跳转到第三方授权页
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          description: 该 OAuth 未配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/auth/{provider}/callback:
+    get:
+      tags: [认证]
+      summary: OAuth 回调
+      description: 校验 state，换取用户信息，创建本地会话后跳回 `/account`。仅边缘提供。
+      operationId: oauthCallback
+      x-availability: [edge]
+      parameters:
+        - $ref: '#/components/parameters/OAuthProvider'
+        - name: code
+          in: query
+          required: true
+          schema: { type: string }
+        - name: state
+          in: query
+          required: true
+          schema: { type: string }
+      responses:
+        '302':
+          description: 登录成功，跳回账户页
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '503':
+          description: 该 OAuth 未配置
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /api/account:
+    get:
+      tags: [账户]
+      summary: 账户信息
+      description: 返回用户、套餐、用量、有效 API Key 列表和 MCP 配置。
+      operationId: getAccount
+      x-availability: [source, edge]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: 账户信息
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/account/keys:
+    post:
+      tags: [账户]
+      summary: 创建 API Key
+      description: 完整 Key 只在创建时返回一次，每个账号最多 10 个有效 Key。
+      operationId: createApiKey
+      x-availability: [source, edge]
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                  default: 默认 API key
+      responses:
+        '201':
+          description: 创建成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateKeyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/account/keys/{keyId}/revoke:
+    post:
+      tags: [账户]
+      summary: 撤销 API Key
+      operationId: revokeApiKey
+      x-availability: [source, edge]
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      responses:
+        '200':
+          description: 已撤销
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OkResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/account/keys/{keyId}/mcp:
+    post:
+      tags: [账户]
+      summary: 设置 Key 的 MCP 能力
+      description: 只有已开通的工具会出现在 `tools/list` 中，并可被 `tools/call` 调用。
+      operationId: setKeyMcpCapabilities
+      x-availability: [source, edge]
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/KeyId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KeyMcpRequest'
+      responses:
+        '200':
+          description: 设置成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KeyMcpResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/account/usage:
+    get:
+      tags: [账户]
+      summary: 用量统计
+      description: 按天、按能力统计 REST / MCP / MCP 协议调用次数。
+      operationId: getAccountUsage
+      x-availability: [source, edge]
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: days
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 90
+            default: 30
+      responses:
+        '200':
+          description: 用量统计
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UsageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/admin/applications:
+    get:
+      tags: [管理]
+      summary: 申请列表
+      description: 仅 `ADMIN_EMAILS` 中的账号可用，最多返回 200 条。
+      operationId: listApplications
+      x-availability: [source, edge]
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
+      responses:
+        '200':
+          description: 申请列表与状态计数
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationsResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/admin/applications/{id}:
+    post:
+      tags: [管理]
+      summary: 审批申请
+      description: 通过或驳回申请；配置邮件服务时会通知申请人。边缘版还支持修改套餐。
+      operationId: updateApplication
+      x-availability: [source, edge]
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplicationUpdateRequest'
+      responses:
+        '200':
+          description: 审批结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplicationUpdateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/admin/summary:
+    get:
+      tags: [管理]
+      summary: 站点汇总
+      description: 用户、Key、待审申请、课程、字幕计数。仅源站提供。
+      operationId: getAdminSummary
+      x-availability: [source]
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: 汇总统计
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /api/apply:
+    post:
+      tags: [业务]
+      summary: 提交接入申请
+      description: 写入申请记录，并在配置邮件服务时发送确认/通知邮件。按 IP 限流。
+      operationId: submitApplication
+      x-availability: [source, edge]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyRequest'
+      responses:
+        '200':
+          description: 提交成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApplyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/courses/{courseId}/rating:
+    post:
+      tags: [业务]
+      summary: 课程评分
+      description: 登录后评分，每人一课一票，重复提交会覆盖。
+      operationId: rateCourse
+      x-availability: [source, edge]
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RatingRequest'
+      responses:
+        '200':
+          description: 评分成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RatingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /ai-mcp/streamable/mcp:
+    post:
+      tags: [MCP]
+      summary: MCP Streamable HTTP 入口
+      description: |
+        JSON-RPC 2.0。支持 `initialize`、`notifications/initialized`、
+        `notifications/cancelled`、`ping`、`tools/list`、`tools/call`。
+        需要先为 Key 开通 MCP 能力；`tools/call` 每次计 1 次用量。
+      operationId: mcpPost
+      x-availability: [source, edge]
+      security:
+        - apiKeyAuth: []
+      parameters:
+        - name: Mcp-Session-Id
+          in: header
+          required: false
+          schema: { type: string }
+          description: "`initialize` 返回的会话 id；可省略"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/McpRequest'
+      responses:
+        '200':
+          description: JSON-RPC 响应
+          headers:
+            Mcp-Session-Id:
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/McpResponse'
+        '202':
+          description: 通知已接受（无响应体）
+        '400':
+          description: 请求非法或未知工具
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcError'
+        '401':
+          description: Key 缺失或无效
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcError'
+        '403':
+          description: 能力未开通
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcError'
+        '404':
+          description: 会话不存在或未知方法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcError'
+        '429':
+          description: QPS 或额度超限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcError'
+
+    delete:
+      tags: [MCP]
+      summary: 终止 MCP 会话
+      operationId: mcpDelete
+      x-availability: [source, edge]
+      security:
+        - apiKeyAuth: []
+      parameters:
+        - name: Mcp-Session-Id
+          in: header
+          required: false
+          schema: { type: string }
+      responses:
+        '204':
+          description: 会话已终止
+        '401':
+          description: Key 无效（仅源站校验）
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+    get:
+      tags: [MCP]
+      summary: MCP GET（不支持）
+      operationId: mcpGet
+      x-availability: [source, edge]
+      responses:
+        '405':
+          description: 只支持 POST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /.well-known/agent.json:
+    get:
+      tags: [A2A]
+      summary: A2A Agent Card
+      description: 公开的 Agent 描述，`url` 指向 `/a2a`。
+      operationId: getAgentCard
+      x-availability: [source, edge]
+      responses:
+        '200':
+          description: Agent Card
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCard'
+
+  /.well-known/agent-card.json:
+    get:
+      tags: [A2A]
+      summary: A2A Agent Card 别名
+      operationId: getAgentCardAlias
+      x-availability: [source, edge]
+      responses:
+        '200':
+          description: Agent Card
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentCard'
+
+  /a2a:
+    post:
+      tags: [A2A]
+      summary: A2A JSON-RPC
+      description: 需要 `x-api-key`，仅实现 `message/send`。
+      operationId: a2aRpc
+      x-availability: [source, edge]
+      security:
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/A2AMessageSendRequest'
+      responses:
+        '200':
+          description: Task 结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/A2ARpcResponse'
+        '400':
+          description: message.parts 没有文本
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcError'
+        '401':
+          description: 缺少或无效的 x-api-key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 未知 JSON-RPC 方法
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcError'
+        '429':
+          description: QPS 或额度超限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /a2a/tasks/send:
+    post:
+      tags: [A2A]
+      summary: A2A 旧版 REST 任务入口
+      description: 兼容旧客户端的 Task 请求格式。
+      operationId: a2aTasksSend
+      x-availability: [source, edge]
+      security:
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/A2ALegacyTaskRequest'
+      responses:
+        '200':
+          description: Task 结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/A2ALegacyTask'
+        '401':
+          description: 缺少或无效的 x-api-key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: QPS 或额度超限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: guozhen_session
+      description: 登录会话 Cookie。HTTPS 边缘环境下名称为 `__Host-guozhen_session`。
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: gzs_...
+      description: API Key，计入个人用量并受额度/QPS 限制。
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: x-api-key
+      description: MCP / A2A 使用的 API Key。
+
+  parameters:
+    KeyId:
+      name: keyId
+      in: path
+      required: true
+      schema: { type: string }
+      description: API Key 的 id（不是完整 Key）
+    OAuthProvider:
+      name: provider
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [github, google]
+
+  responses:
+    BadRequest:
+      description: 参数非法
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: 未登录或凭证无效
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 无权限
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 资源不存在或接口未实现
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: 超出 QPS、额度或 IP 限流
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServerError:
+      description: 服务不可用
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        hint:
+          type: string
+        detail:
+          type: string
+
+    OkResponse:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          example: true
+
+    Health:
+      type: object
+      properties:
+        ok: { type: boolean, example: true }
+        project: { type: string, example: GuozhenServer }
+        version: { type: string, example: 1.13.1 }
+        started_at: { type: string, format: date-time }
+        account_quota_monthly: { type: integer, example: 1000 }
+        courses: { type: integer, example: 217 }
+        subtitle_segments: { type: integer, example: 1588155 }
+        sources:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              id: { type: string }
+              label: { type: string }
+              status: { type: string }
+        llm_provider: { type: string, example: openrouter }
+        email_configured: { type: boolean }
+        mcp_endpoint: { type: string, example: /ai-mcp/streamable/mcp }
+        a2a_endpoint: { type: string, example: /.well-known/agent.json }
+        runtime:
+          type: string
+          description: 边缘版会返回 cloudflare-workers
+
+    Course:
+      type: object
+      additionalProperties: true
+      properties:
+        id: { type: string }
+        title: { type: string }
+        platform: { type: string }
+        teacher: { type: string }
+        institution: { type: string }
+        category: { type: string }
+        subcategory: { type: string }
+        course_type: { type: string }
+        access_type: { type: string, example: free }
+        url: { type: string, format: uri }
+        cover_url: { type: string }
+        availability:
+          type: string
+          enum: [unknown, ok, missing, private]
+          description: 课程可用性；missing / private 不会出现在检索结果中
+        tags: { type: string }
+        summary: { type: string }
+        rating_value: { type: number, nullable: true }
+        rating_scale: { type: integer, nullable: true }
+        rating_count: { type: integer }
+        subtitle_segment_count: { type: integer }
+        asr_segment_count: { type: integer }
+        my_rating: { type: integer, nullable: true }
+        hits:
+          type: array
+          description: 字幕命中，格式为 [时间, 文本, 来源, 模型]
+          items:
+            type: array
+            items: { type: string }
+
+    SearchResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Course'
+        count: { type: integer }
+        query: { type: string }
+
+    SubtitleSegment:
+      type: object
+      additionalProperties: true
+      properties:
+        course_title: { type: string }
+        platform: { type: string }
+        course_url: { type: string }
+        video_url: { type: string }
+        cover_url: { type: string }
+        video_id: { type: string }
+        text: { type: string }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+        time: { type: string, example: '00:12:30' }
+        transcript_type: { type: string }
+        transcript_model: { type: string }
+        page_index: { type: integer, nullable: true }
+        part_title: { type: string }
+
+    SubtitleSearchResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubtitleSegment'
+        count: { type: integer }
+        query: { type: string }
+
+    AgentRequest:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+        conversation_id: { type: string, description: 上一轮返回的会话 id }
+
+    AgentResponse:
+      type: object
+      properties:
+        reply: { type: string }
+        provider: { type: string }
+        conversation_id: { type: string }
+        keywords:
+          type: array
+          items: { type: string }
+        courses:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              title: { type: string }
+              platform: { type: string }
+              url: { type: string }
+              cover_url: { type: string }
+        subtitles:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+            properties:
+              time: { type: string }
+              text: { type: string }
+              course_title: { type: string }
+              course_url: { type: string }
+              video_url: { type: string }
+              page_index: { type: integer, nullable: true }
+              part_title: { type: string }
+              platform: { type: string }
+              transcript_type: { type: string }
+
+    TaxonomyResponse:
+      type: object
+      properties:
+        taxonomy:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+
+    CoverageRow:
+      type: object
+      properties:
+        category: { type: string }
+        subcategory: { type: string }
+        courses: { type: integer }
+        searchable_courses: { type: integer }
+        rated_courses: { type: integer }
+
+    CoverageResponse:
+      type: object
+      properties:
+        coverage:
+          type: array
+          items:
+            $ref: '#/components/schemas/CoverageRow'
+
+    Plan:
+      type: object
+      properties:
+        label: { type: string }
+        type: { type: string, enum: [personal, enterprise] }
+        quota: { type: integer }
+        price: { type: number }
+
+    PlansResponse:
+      type: object
+      properties:
+        plans:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/Plan'
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password:
+          type: string
+          minLength: 8
+          maxLength: 256
+
+    RegisterRequest:
+      allOf:
+        - $ref: '#/components/schemas/LoginRequest'
+        - type: object
+          properties:
+            name:
+              type: string
+              maxLength: 80
+
+    User:
+      type: object
+      additionalProperties: true
+      properties:
+        id: { type: integer }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        created_at: { type: string, format: date-time }
+        plan: { type: string }
+        plan_label: { type: string }
+        account_type: { type: string }
+        max_keys: { type: integer }
+        is_admin: { type: boolean }
+
+    AuthResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        user:
+          $ref: '#/components/schemas/User'
+
+    ProvidersResponse:
+      type: object
+      properties:
+        providers:
+          type: array
+          items: { type: string, enum: [github, google] }
+        email: { type: boolean }
+
+    EmailStartRequest:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+
+    EmailStartResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        message: { type: string }
+        expires_in: { type: integer, example: 600 }
+        resend_after: { type: integer, example: 60 }
+
+    EmailVerifyRequest:
+      type: object
+      required: [email, code]
+      properties:
+        email: { type: string, format: email }
+        code:
+          type: string
+          pattern: '^\d{6}$'
+
+    AccountKey:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        prefix: { type: string, example: gzs_abc123 }
+        quota_monthly: { type: integer }
+        used_this_month: { type: integer }
+        reset_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        qps: { type: integer }
+        mcp_capabilities:
+          type: array
+          items: { $ref: '#/components/schemas/McpToolName' }
+
+    McpToolName:
+      type: string
+      enum:
+        - search_courses
+        - search_subtitles
+        - get_course
+        - get_taxonomy
+        - get_coverage
+        - list_platforms
+        - recommend_courses
+        - ask_course_agent
+
+    McpToolSummary:
+      type: object
+      properties:
+        name: { $ref: '#/components/schemas/McpToolName' }
+        description: { type: string }
+
+    AccountResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        usage:
+          type: object
+          properties:
+            quota_monthly: { type: integer }
+            used_this_month: { type: integer }
+            reset_at: { type: string }
+        keys:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountKey'
+        mcp:
+          type: object
+          properties:
+            endpoint: { type: string }
+            protocol: { type: string }
+            timeout_seconds: { type: integer }
+            auth_header: { type: string, example: x-api-key }
+            tools:
+              type: array
+              items:
+                $ref: '#/components/schemas/McpToolSummary'
+        capabilities:
+          type: array
+          items: { type: string }
+
+    CreateKeyResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        key:
+          type: string
+          description: 完整 API Key，只返回一次
+          example: gzs_xxxxxxxx
+        message: { type: string }
+
+    KeyMcpRequest:
+      type: object
+      required: [capabilities]
+      properties:
+        capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/McpToolName'
+
+    KeyMcpResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        key_id: { type: string }
+        mcp_capabilities:
+          type: array
+          items:
+            $ref: '#/components/schemas/McpToolName'
+
+    UsageResponse:
+      type: object
+      properties:
+        days: { type: integer }
+        totals:
+          type: object
+          properties:
+            api_calls: { type: integer }
+            mcp_calls: { type: integer }
+            protocol_calls: { type: integer }
+            all_calls: { type: integer }
+        by_capability:
+          type: array
+          items:
+            type: object
+            properties:
+              kind: { type: string, enum: [api, mcp, mcp_protocol] }
+              capability: { type: string }
+              calls: { type: integer }
+        daily:
+          type: array
+          items:
+            type: object
+            properties:
+              day: { type: string, format: date }
+              api_calls: { type: integer }
+              mcp_calls: { type: integer }
+              protocol_calls: { type: integer }
+        mcp_tool_count: { type: integer, example: 8 }
+
+    Application:
+      type: object
+      additionalProperties: true
+      properties:
+        id: { type: integer }
+        type: { type: string, enum: [personal, enterprise] }
+        name: { type: string }
+        contact: { type: string, format: email }
+        platform: { type: string }
+        api_endpoint: { type: string }
+        description: { type: string }
+        plan: { type: string }
+        status: { type: string, enum: [pending, approved, rejected] }
+        created_at: { type: string, format: date-time }
+
+    ApplicationsResponse:
+      type: object
+      properties:
+        applications:
+          type: array
+          items:
+            $ref: '#/components/schemas/Application'
+        counts:
+          type: object
+          additionalProperties: { type: integer }
+
+    ApplicationUpdateRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [approved, rejected]
+        note:
+          type: string
+          maxLength: 500
+        plan:
+          type: string
+          description: 可选，边缘版支持修改套餐
+
+    ApplicationUpdateResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        id: { type: integer }
+        status: { type: string, enum: [approved, rejected] }
+        note: { type: string }
+        email:
+          type: object
+          properties:
+            configured: { type: boolean }
+            sent: { type: boolean }
+
+    AdminSummary:
+      type: object
+      properties:
+        users: { type: integer }
+        keys: { type: integer }
+        pending_applications: { type: integer }
+        courses: { type: integer }
+        subtitle_segments: { type: integer }
+
+    ApplyRequest:
+      type: object
+      required: [name, contact]
+      properties:
+        type:
+          type: string
+          enum: [personal, enterprise]
+          default: personal
+        name:
+          type: string
+          maxLength: 80
+        contact:
+          type: string
+          format: email
+          maxLength: 254
+        platform:
+          type: string
+          maxLength: 120
+        api_endpoint: { type: string }
+        description:
+          type: string
+          maxLength: 2000
+        plan:
+          type: string
+          default: personal_free
+
+    ApplyResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        app_id: { type: integer }
+        message: { type: string }
+        plan:
+          $ref: '#/components/schemas/Plan'
+        email:
+          type: object
+          properties:
+            configured: { type: boolean }
+            applicant_sent: { type: boolean }
+            admin_sent: { type: boolean }
+
+    RatingRequest:
+      type: object
+      required: [value]
+      properties:
+        value:
+          type: integer
+          minimum: 1
+          maximum: 5
+
+    RatingSummary:
+      type: object
+      properties:
+        value: { type: number, nullable: true }
+        scale: { type: integer }
+        count: { type: integer }
+        source: { type: string }
+
+    RatingResponse:
+      type: object
+      properties:
+        ok: { type: boolean }
+        my_rating: { type: integer }
+        rating:
+          $ref: '#/components/schemas/RatingSummary'
+
+    JsonRpcRequest:
+      type: object
+      required: [jsonrpc, method]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+          nullable: true
+        method: { type: string }
+        params:
+          type: object
+          additionalProperties: true
+
+    McpRequest:
+      oneOf:
+        - $ref: '#/components/schemas/JsonRpcRequest'
+        - type: array
+          items:
+            $ref: '#/components/schemas/JsonRpcRequest'
+
+    JsonRpcError:
+      type: object
+      required: [jsonrpc, error]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+          nullable: true
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: integer, example: -32001 }
+            message: { type: string }
+
+    JsonRpcSuccess:
+      type: object
+      required: [jsonrpc, result]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+          nullable: true
+        result:
+          type: object
+          additionalProperties: true
+
+    McpResponse:
+      oneOf:
+        - $ref: '#/components/schemas/JsonRpcSuccess'
+        - $ref: '#/components/schemas/JsonRpcError'
+        - type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/JsonRpcSuccess'
+              - $ref: '#/components/schemas/JsonRpcError'
+
+    AgentSkill:
+      type: object
+      properties:
+        id: { $ref: '#/components/schemas/McpToolName' }
+        name: { type: string }
+        description: { type: string }
+        tags:
+          type: array
+          items: { type: string }
+        inputModes:
+          type: array
+          items: { type: string }
+        outputModes:
+          type: array
+          items: { type: string }
+
+    AgentCard:
+      type: object
+      properties:
+        name: { type: string, example: 果真Server Agent }
+        description: { type: string }
+        url:
+          type: string
+          format: uri
+          example: https://openeduserver.kamaday.me/a2a
+        version: { type: string }
+        capabilities:
+          type: object
+          properties:
+            streaming: { type: boolean }
+            pushNotifications: { type: boolean }
+        skills:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentSkill'
+
+    A2AMessageSendRequest:
+      type: object
+      required: [jsonrpc, method, params]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        method:
+          type: string
+          enum: [message/send]
+        params:
+          type: object
+          required: [message]
+          properties:
+            message:
+              type: object
+              required: [parts]
+              properties:
+                messageId: { type: string }
+                contextId: { type: string }
+                role: { type: string, example: user }
+                parts:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/A2AStandardPart'
+
+    A2AStandardPart:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum: [text, data]
+        text: { type: string }
+        data:
+          type: object
+          additionalProperties: true
+
+    A2ALegacyPart:
+      type: object
+      properties:
+        type:
+          type: string
+          enum: [text, data]
+        text: { type: string }
+        data:
+          type: object
+          additionalProperties: true
+
+    A2AArtifact:
+      type: object
+      properties:
+        artifactId: { type: string }
+        parts:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/A2AStandardPart'
+              - $ref: '#/components/schemas/A2ALegacyPart'
+
+    A2ATask:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum: [task]
+        id: { type: string }
+        contextId: { type: string }
+        status:
+          type: object
+          properties:
+            state:
+              type: string
+              enum: [completed, failed, working]
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/A2AArtifact'
+        error:
+          type: object
+          properties:
+            code: { type: integer }
+            message: { type: string }
+
+    A2ARpcResponse:
+      type: object
+      required: [jsonrpc, id, result]
+      properties:
+        jsonrpc:
+          type: string
+          enum: ['2.0']
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        result:
+          $ref: '#/components/schemas/A2ATask'
+
+    A2ALegacyTaskRequest:
+      type: object
+      required: [message]
+      properties:
+        id: { type: string }
+        sessionId: { type: string }
+        message:
+          type: object
+          required: [parts]
+          properties:
+            parts:
+              type: array
+              items:
+                $ref: '#/components/schemas/A2ALegacyPart'
+
+    A2ALegacyTask:
+      type: object
+      properties:
+        id: { type: string }
+        sessionId: { type: string }
+        status:
+          type: object
+          properties:
+            state:
+              type: string
+              enum: [completed, failed, working]
+        artifacts:
+          type: array
+          items:
+            $ref: '#/components/schemas/A2AArtifact'
+        error:
+          type: object
+          properties:
+            code: { type: integer }
+            message: { type: string }

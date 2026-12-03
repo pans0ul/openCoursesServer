@@ -55,6 +55,17 @@ python3 scripts/backfill_bilibili_parts.py        # 先补本地映射
 python3 scripts/sync_video_parts_turso.py         # 再同步到 Turso（建表 + upsert）
 ```
 
+B站课程可用性检测（schema v4，`courses.availability` 与 `course_videos.available`）：
+
+```bash
+python3 scripts/check_bilibili_availability.py --dry-run   # 只检测不写库
+python3 scripts/check_bilibili_availability.py             # 本地落库
+python3 scripts/sync_video_parts_turso.py                  # 补列 + 同步可用性和分P
+```
+
+必须先同步 Turso 再发布 Worker：Worker 的检索会过滤 `missing` / `private`
+课程和 `available=0` 的分P，缺列时查询会直接报错。
+
 ### 3. 验证结构
 
 ```bash
@@ -98,6 +109,7 @@ done
 手工检查：
 
 - 时间戳跳转：选 1 门 B站多分P课程，确认落到正确分P和时间点；
+- 可用性：`check_bilibili_availability.py --dry-run` 无异常，失效课程不再出现在搜索结果；
 - 申请接入：提交后成功页显示申请编号，不是 `#undefined`；申请人收到回执，
   `APPLY_NOTIFY_EMAIL`（或 `ADMIN_EMAILS`）收到新申请通知；
 - 账户：登录、创建 Key、额度与套餐显示正确；
