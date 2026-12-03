@@ -473,5 +473,6 @@
   B站来源摘要；测试申请与分P同步仍幂等。
 - **测试**：新增 `tests/test_bilibili_availability.py`，Worker 增加可用性过滤用例；
   Python 149 个、Worker 83 个通过。
-- **待发布**：本地已验证，未同步 Turso、未部署 Worker；发布顺序见
-  `doc/release.md`（先 `sync_video_parts_turso.py` 再 `wrangler deploy`）。
+- **发布**：Turso 已补列并同步（56 门 `ok`、3,011 个分P `available=1`）；
+  Worker `1.14.0`（Version ID `5f6bec8d-1cc4-4b24-b25c-3932041a7685`），
+  `/api/health` 与课程/字幕搜索已验证。首次全量检测 56 门全部可用、分P无变化。

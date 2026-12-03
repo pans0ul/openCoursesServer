@@ -148,7 +148,7 @@ Access-Control-Expose-Headers: Mcp-Session-Id
 
 返回版本、索引数量、来源、LLM 与协议地址。
 
-> 版本字段随部署变化：边缘 Worker 为 `1.13.1`，源站为 `1.7.0`。
+> 版本字段随部署变化：边缘 Worker 为 `1.14.0`，源站为 `1.7.0`。
 
 **响应示例**
 

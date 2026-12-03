@@ -248,6 +248,14 @@ B站分P映射表 `course_videos(course_id,video_id,page_index,part_title)`：
 新抓取 B站字幕时 `ingest_bilibili.py` 会自动写入。搜索返回的 `video_url`
 会带 `?p=分P序号`，避免多分P课程跳到第 1 P。
 
+B站可用性字段（schema v4）：`courses.availability` 取 `unknown` / `ok` /
+`missing` / `private`，`courses.availability_checked_at` 与 `availability_detail`
+记录检查时间与原因；`course_videos.available=0` 表示该分P已从 B站消失。
+`python3 scripts/check_bilibili_availability.py` 只写本地库，
+`python3 scripts/sync_video_parts_turso.py` 会给 Turso 补列并同步课程状态与分P映射。
+`missing` / `private` 课程和 `available=0` 的分P不会进入 Worker 搜索结果，
+但字幕与分P记录都保留，课程恢复后重新检测即可恢复检索。
+
 YouTube 字幕回填：`python3 scripts/backfill_youtube_subtitles.py` 用 `yt-dlp`
 拉取缺失课程的 `en-orig` / `zh-Hans` 字幕（只处理没有字幕的课程，可重复执行）；
 再跑 `python3 scripts/sync_youtube_subtitles_turso.py`，按课程幂等替换 Turso
