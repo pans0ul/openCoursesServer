@@ -40,19 +40,45 @@ python3 scripts/backup_turso.py --include-subtitles
 
 ### 2. 结构迁移
 
-按功能选择，全部幂等：
+迁移文件在 `migrations/turso/`，按 4 位版本号顺序执行，执行记录写入
+`schema_migrations` 台账表：
 
 ```bash
-python3 scripts/migrate_plans_turso.py        # users.plan / account_type / 申请 user_id
-python3 scripts/migrate_oauth_turso.py        # OAuth 身份表
-python3 scripts/migrate_email_login_turso.py  # 邮箱验证码表
+python3 scripts/migrate_turso.py --status    # 看已应用版本与待执行版本
+python3 scripts/migrate_turso.py --dry-run   # 在事务里试跑后回滚，不改线上库
+python3 scripts/migrate_turso.py --apply     # 执行并记台账
 ```
+
+每个版本在**一个事务**里执行，任意一条语句失败就整体回滚，不会留下半成品。
+已存在的 `ADD COLUMN` 会自动跳过（SQLite 不支持 `ADD COLUMN IF NOT EXISTS`），
+所以旧库、新库都能用同一份迁移文件。
+
+> `--dry-run` 是真的执行后回滚，所以语句本身的耗时与正式执行相同：
+> 加列是元数据操作，很快；删列或重建表会整表重写，试运行同样会占用写锁。
+
+现有版本：
+
+| 版本 | 内容 |
+|---|---|
+| `0001_plans.sql` | `users.account_type` / `users.plan` / `access_applications.user_id` |
+| `0002_oauth.sql` | `oauth_identities` 表 |
+| `0003_email_login.sql` | `login_codes` 表 |
+| `0004_video_parts.sql` | `course_videos` 表 + `courses.availability*` |
+
+规则：
+
+- 只新增迁移文件，不修改已应用的迁移。迁移器会用 checksum 校验并拒绝执行被改过的历史版本。
+- 新增列/表直接写进新版本；删除列或改名拆成多个版本（先加新列、代码双写、再删旧列）。
+- 迁移器读 `TURSO_LIBSQL_URL` / `TURSO_URL` 与 `TURSO_TOKEN` 环境变量，没有时回退到 `.env`。
+
+历史脚本 `migrate_plans_turso.py` / `migrate_oauth_turso.py` /
+`migrate_email_login_turso.py` 已被 `0001`~`0003` 取代，保留仅为兼容旧文档。
 
 新增 `course_videos`（B站分P映射）时：
 
 ```bash
 python3 scripts/backfill_bilibili_parts.py        # 先补本地映射
-python3 scripts/sync_video_parts_turso.py         # 再同步到 Turso（建表 + upsert）
+python3 scripts/sync_video_parts_turso.py         # 再同步到 Turso（upsert 数据）
 ```
 
 B站课程可用性检测（schema v4，`courses.availability` 与 `course_videos.available`）：
@@ -60,7 +86,7 @@ B站课程可用性检测（schema v4，`courses.availability` 与 `course_video
 ```bash
 python3 scripts/check_bilibili_availability.py --dry-run   # 只检测不写库
 python3 scripts/check_bilibili_availability.py             # 本地落库
-python3 scripts/sync_video_parts_turso.py                  # 补列 + 同步可用性和分P
+python3 scripts/sync_video_parts_turso.py                  # 同步可用性和分P
 ```
 
 必须先同步 Turso 再发布 Worker：Worker 的检索会过滤 `missing` / `private`
@@ -69,6 +95,7 @@ python3 scripts/sync_video_parts_turso.py                  # 补列 + 同步可�
 ### 3. 验证结构
 
 ```bash
+python3 scripts/migrate_turso.py --dry-run      # 应输出“没有待执行的迁移”
 python3 scripts/sync_video_parts_turso.py --dry-run
 ```
 
@@ -76,7 +103,19 @@ python3 scripts/sync_video_parts_turso.py --dry-run
 
 ## 三、部署 Worker
 
+推送 `main` 后，`.github/workflows/deploy.yml` 会在测试通过后依次执行：
+检查 Turso 凭据 → 备份 Turso → `migrate_turso.py --dry-run` → `--apply`
+→ `npm run build:assets` → `npx wrangler deploy`。
+
+需要在仓库配置 `CLOUDFLARE_API_TOKEN`、`TURSO_LIBSQL_URL`、`TURSO_TOKEN`
+和 `CLOUDFLARE_ACCOUNT_ID`；缺 Turso 凭据时部署会中止，避免新代码跑在旧结构上。
+
+手工发布仍可执行：
+
 ```bash
+python3 scripts/migrate_turso.py --dry-run
+python3 scripts/migrate_turso.py --apply
+
 cd workers/guozhen-api
 npm run build:assets        # 复制静态页到 public/，禁止手工放文件
 npx wrangler deploy

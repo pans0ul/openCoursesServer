@@ -107,30 +107,61 @@ curl -fsS https://openeduserver.kamaday.me/api/health | python3 -m json.tool
 - 注册账号 → 创建 Key → 开通 MCP → 用客户端连接 `/ai-mcp/streamable/mcp`
 - 提交一次「申请接入」，确认申请人邮箱和管理员邮箱都收到信
 
-## 6. GitHub Actions 自动部署
+## 6. GitHub Actions 自动部署（Worker + Turso 结构）
 
-`.github/workflows/deploy.yml` 在推送 `main` 后执行：跑完整测试 → `rsync` 代码 → 重启 systemd → 健康检查。数据库和密钥不会随发布覆盖。
+`.github/workflows/deploy.yml` 在推送 `main` 后执行：
+
+```text
+跑完整测试
+  → 检查 Turso 凭据（缺密钥直接失败，不会带旧结构上线）
+  → 备份 Turso（schema + 小表，跳过字幕）→ 上传 artifact，保留 14 天
+  → migrate_turso.py --status / --dry-run（事务内试跑后回滚）
+  → migrate_turso.py --apply（记台账）
+  → npm ci
+  → npm run build:assets（复制根目录静态页到 workers/guozhen-api/public）
+  → npx wrangler deploy
+  → 可选公网 /api/health 检查
+```
+
+迁移放在部署之前：新代码如果依赖新列，结构必须先到位。迁移只做“加表 / 加列”，
+旧 Worker 也能在新结构上运行，所以迁移成功但部署失败时线上不会坏。
+
+源站 Python 服务和课程/字幕语料同步**仍为手工操作**，不在这个 workflow 中。
 
 在仓库 **Settings → Secrets and variables → Actions** 配置：
 
 | 类型 | 名称 | 说明 |
 |---|---|---|
-| Secret | `DEPLOY_SSH_KEY` | 部署用私钥（建议单独生成，只授权该服务器） |
-| Secret | `DEPLOY_HOST` | 服务器 IP / 域名 |
-| Secret | `DEPLOY_USER` | SSH 用户（如 `deploy`） |
-| Variable | `DEPLOY_PATH` | 部署目录，如 `/opt/openCoursesServer` |
-| Variable | `SITE_HOST` | 公网域名，用于发布后健康检查（可留空） |
+| Secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API Token，至少需要 Workers Scripts 编辑权限 |
+| Secret | `TURSO_LIBSQL_URL` | Turso 数据库地址，如 `libsql://xxx.turso.io` |
+| Secret | `TURSO_TOKEN` | Turso 访问令牌；缺这个 secret 时部署会中止 |
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Account ID；未配置时部署 job 自动跳过，只跑测试 |
+| Variable | `SITE_HOST` | 公网域名，用于发布后健康检查；可留空 |
 
-服务器上给部署用户免密重启权限：
+Worker 的运行时密钥（`TURSO_URL`、`TURSO_TOKEN`、`OPENROUTER_API_KEY`、OAuth、邮件等）继续用 `wrangler secret put` 或 Cloudflare 控制台维护，`wrangler deploy` 不会覆盖它们。
+
+手工发布仍可执行：
 
 ```bash
-echo 'deploy ALL=(root) NOPASSWD: /bin/systemctl restart guozhen' | sudo tee /etc/sudoers.d/guozhen-deploy
-sudo chmod 440 /etc/sudoers.d/guozhen-deploy
+cd workers/guozhen-api
+npm ci
+npm run build:assets
+npx wrangler deploy
 ```
 
-> 首次部署前，服务器上的 `.env`、`config.py`、`data/` 需手工准备好；`rsync --delete` 已排除它们。
+### 6.1 源站 Python 与语料仍手工同步
 
-### 6.1 数据库（语料）同步
+源站代码没有接入自动部署。更新时手工同步并重启：
+
+```bash
+rsync -az --delete \
+  --exclude '.git/' --exclude '.venv/' --exclude 'data/' \
+  --exclude '.env' --exclude 'config.py' \
+  --exclude '__pycache__/' --exclude '*.pyc' \
+  ./ deploy@<host>:/opt/openCoursesServer/
+
+ssh deploy@<host> 'sudo systemctl restart guozhen'
+```
 
 语料库约 400MB+，**不进 git、不走 CI**，在本地生成后手工同步：
 

@@ -1,15 +1,18 @@
-name: deploy
+name: deploy-worker
 
-# 推送 main 后：先跑完整测试，再 rsync 到服务器并重启。
-# 数据库（data/）与密钥（.env / config.py）不随代码发布，避免覆盖线上数据。
+# push main 后：跑完整测试 → 备份 Turso → 同步结构 → 构建静态资源 → 部署 Worker。
+# 源站 Python 服务与课程/字幕语料同步不在本 workflow 中。
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
 concurrency:
-  group: deploy-production
+  group: deploy-worker-production
   cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -17,45 +20,90 @@ jobs:
 
   deploy:
     needs: test
-    # 未配置部署变量时跳过，避免刚接入时每次推送都红
-    if: vars.DEPLOY_PATH != ''
+    # 未配置 Cloudflare Account ID 时跳过，避免刚接入时每次推送都失败。
+    if: vars.CLOUDFLARE_ACCOUNT_ID != ''
     runs-on: ubuntu-latest
     environment: production
     steps:
       - uses: actions/checkout@v4
 
-      - name: 配置 SSH
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          ssh-keyscan -H "${{ secrets.DEPLOY_HOST }}" >> ~/.ssh/known_hosts
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-      - name: 同步代码（排除数据库与密钥）
-        run: |
-          rsync -az --delete \
-            --exclude '.git/' \
-            --exclude '.venv/' \
-            --exclude 'data/' \
-            --exclude '.env' \
-            --exclude 'config.py' \
-            --exclude '__pycache__/' \
-            --exclude '*.pyc' \
-            -e "ssh -o StrictHostKeyChecking=yes" \
-            ./ "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}:${{ vars.DEPLOY_PATH }}/"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: workers/guozhen-api/package-lock.json
 
-      - name: 重启服务并检查健康
+      - name: 检查 Turso 凭据
+        env:
+          TURSO_LIBSQL_URL: ${{ secrets.TURSO_LIBSQL_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
         run: |
-          ssh -o StrictHostKeyChecking=yes \
-            "${{ secrets.DEPLOY_USER }}@${{ secrets.DEPLOY_HOST }}" \
-            'sudo systemctl restart guozhen && sleep 3 && curl -fsS http://127.0.0.1:8000/api/health'
+          missing=""
+          if [ -z "$TURSO_LIBSQL_URL" ]; then missing="$missing TURSO_LIBSQL_URL"; fi
+          if [ -z "$TURSO_TOKEN" ]; then missing="$missing TURSO_TOKEN"; fi
+          if [ -n "$missing" ]; then
+            echo "::error::缺少 secrets:$missing。结构迁移未执行，部署已中止。"
+            exit 1
+          fi
+
+      - name: 备份 Turso（schema + 小表，跳过字幕）
+        env:
+          TURSO_LIBSQL_URL: ${{ secrets.TURSO_LIBSQL_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
+        run: python3 scripts/backup_turso.py --out data/backups/turso
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: turso-backup-${{ github.run_id }}
+          path: data/backups/turso
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: 迁移试运行（事务内执行后回滚）
+        env:
+          TURSO_LIBSQL_URL: ${{ secrets.TURSO_LIBSQL_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
+        run: |
+          python3 scripts/migrate_turso.py --status
+          python3 scripts/migrate_turso.py --dry-run
+
+      - name: 迁移执行
+        env:
+          TURSO_LIBSQL_URL: ${{ secrets.TURSO_LIBSQL_URL }}
+          TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
+        run: python3 scripts/migrate_turso.py --apply
+
+      - name: 安装 Worker 依赖
+        working-directory: workers/guozhen-api
+        run: npm ci
+
+      - name: 构建静态资源
+        working-directory: workers/guozhen-api
+        run: npm run build:assets
+
+      - name: 部署 Worker
+        working-directory: workers/guozhen-api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
 
       - name: 公网健康检查
         if: vars.SITE_HOST != ''
+        env:
+          SITE_HOST: ${{ vars.SITE_HOST }}
         run: |
           for i in 1 2 3 4 5; do
-            if curl -fsS "https://${{ vars.SITE_HOST }}/api/health"; then exit 0; fi
+            if curl -fsS "https://$SITE_HOST/api/health" >/dev/null; then
+              echo "健康检查通过：https://$SITE_HOST/api/health"
+              exit 0
+            fi
             sleep 5
           done
-          echo "公网健康检查失败" >&2
+          echo "公网健康检查失败：https://$SITE_HOST/api/health" >&2
           exit 1

@@ -476,3 +476,27 @@
 - **发布**：Turso 已补列并同步（56 门 `ok`、3,011 个分P `available=1`）；
   Worker `1.14.0`（Version ID `5f6bec8d-1cc4-4b24-b25c-3932041a7685`），
   `/api/health` 与课程/字幕搜索已验证。首次全量检测 56 门全部可用、分P无变化。
+
+### Turso 结构迁移版本化（2026-12-04）
+
+- **迁移器**：新增 `scripts/migrate_turso.py`，从 `migrations/turso/` 读取
+  `0001`~`0004`，按版本号顺序执行；已应用版本记录在 `schema_migrations`
+  台账表，重复运行自动跳过。
+- **事务**：每个版本在同一个连接上 `BEGIN` + 语句 + `COMMIT`；用 Turso
+  pipeline 的 `baton` 保持连接，任意语句失败改为 `ROLLBACK`，不留半成品。
+  `--dry-run` 用同样的语句试跑后回滚，线上库不被修改。
+- **幂等**：SQLite 没有 `ADD COLUMN IF NOT EXISTS`，迁移器会先读
+  `PRAGMA table_info`，跳过已存在的列，旧库和新库共用同一份文件。
+- **防漂移**：台账记录文件 SHA-256，修改已应用的迁移会被拒绝执行，只能新增版本。
+- **环境变量**：读 `TURSO_LIBSQL_URL` / `TURSO_URL` 与 `TURSO_TOKEN`，缺失时回退 `.env`，
+  为后续在 CI 里执行做准备。
+- **取代旧脚本**：`migrate_plans_turso.py` / `migrate_oauth_turso.py` /
+  `migrate_email_login_turso.py` 的内容拆成 `0001`~`0003`，旧脚本仅保留兼容。
+- **测试**：新增 `tests/test_migrate_turso.py`（24 个用例，覆盖 SQL 拆分、
+  文件校验、跳过逻辑、类型化参数、事务提交/回滚、checksum 漂移）。
+- **线上验证**：先 `--dry-run` 确认 4 个版本可执行且全部回滚；随后 `--apply`
+  写入台账，`--status` 显示 4 个版本已应用，再跑 `--dry-run` 提示“没有待执行的迁移”。
+  损坏语句与篡改文件两个用例都返回非零并保持库结构不变。
+- **CI 集成**：`deploy.yml` 改为 测试 → 检查 Turso 凭据 → 备份（artifact 保留 14 天）
+  → `--dry-run` → `--apply` → `build:assets` → `wrangler deploy` → 健康检查。
+  缺少 `TURSO_LIBSQL_URL` / `TURSO_TOKEN` 时直接失败，避免新代码跑在旧结构上。
