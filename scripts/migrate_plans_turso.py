@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """在 Turso 上补充套餐字段（幂等）。
 
+已由 `migrations/turso/0001_plans.sql` 取代，新流程请用：
+    python3 scripts/migrate_turso.py --dry-run
+    python3 scripts/migrate_turso.py --apply
+
 - users.account_type / users.plan：账号级套餐，审批通过后写入
 - access_applications.user_id：申请与账号的绑定，避免按邮箱匹配
 

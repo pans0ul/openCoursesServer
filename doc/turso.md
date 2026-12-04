@@ -237,10 +237,14 @@ MCP 采用无状态 Streamable HTTP（不签发 session），每个请求独立�
 远超 Workers 免费档 10ms CPU；改用 OAuth 后服务端只做一次 SHA-256 会话校验，
 CPU 开销可以忽略，也不需要改动老用户的密码哈希。
 
-`oauth_identities` 表由 `python3 scripts/migrate_oauth_turso.py` 创建（幂等）；
-邮箱验证码表 `login_codes` 由 `python3 scripts/migrate_email_login_turso.py` 创建（幂等）；
-套餐字段 `users.account_type` / `users.plan` / `access_applications.user_id`
-由 `python3 scripts/migrate_plans_turso.py` 添加（幂等）。
+Turso 结构统一由 `migrations/turso/` + `python3 scripts/migrate_turso.py` 管理：
+`0001` 套餐字段（`users.account_type` / `users.plan` / `access_applications.user_id`）、
+`0002` OAuth 身份表、`0003` 邮箱验证码表、`0004` 分P映射与可用性字段。
+每个版本在一个事务里执行，已应用版本记录在 `schema_migrations` 台账表，
+重复运行会自动跳过。日常用 `--dry-run` 验证、`--apply` 执行。
+
+旧的 `migrate_plans_turso.py` / `migrate_oauth_turso.py` /
+`migrate_email_login_turso.py` 已被上述版本取代，保留仅为兼容旧文档。
 
 B站分P映射表 `course_videos(course_id,video_id,page_index,part_title)`：
 旧库先跑 `python3 scripts/backfill_bilibili_parts.py` 补本地映射，

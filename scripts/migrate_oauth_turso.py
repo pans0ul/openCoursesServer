@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """在 Turso 上创建 OAuth 身份表（幂等）。
 
+已由 `migrations/turso/0002_oauth.sql` 取代，新流程请用：
+    python3 scripts/migrate_turso.py --dry-run
+    python3 scripts/migrate_turso.py --apply
+
 OAuth 登录需要把「第三方账号 → 本站用户」的映射存下来，
 users 表保持原样（password_hash 存空字符串），避免重建表。
 

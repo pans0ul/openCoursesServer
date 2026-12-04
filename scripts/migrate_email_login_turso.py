@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """在 Turso 上创建邮箱验证码表（幂等）。
 
+已由 `migrations/turso/0003_email_login.sql` 取代，新流程请用：
+    python3 scripts/migrate_turso.py --dry-run
+    python3 scripts/migrate_turso.py --apply
+
 只存验证码的 SHA-256，不存明文；consumed_at 非空表示已使用。
 
 用法：

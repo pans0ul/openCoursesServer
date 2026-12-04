@@ -143,7 +143,11 @@ def fetch(url, token, sql):
 
 
 def ensure_remote_columns(url, token):
-    """补齐 Turso 上新增的可用性字段（SQLite ADD COLUMN 不支持 IF NOT EXISTS）。"""
+    """补齐 Turso 上新增的可用性字段（SQLite ADD COLUMN 不支持 IF NOT EXISTS）。
+
+    结构本身由 migrations/turso/0004_video_parts.sql 管理；这里保留同样的补列，
+    是为了让单独运行本脚本同步数据时不依赖迁移是否已经执行。
+    """
     course_columns = {row["name"] for row in fetch(url, token, "PRAGMA table_info(courses)")}
     for name, definition in COURSE_COLUMNS.items():
         if name not in course_columns:
