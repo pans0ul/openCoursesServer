@@ -720,7 +720,7 @@ class UsageRetentionTests(unittest.TestCase):
                     db.execute("""INSERT INTO usage_events(user_id,key_id,kind,capability,status,created_at)
                         VALUES(1,'k1','api','/api/search','ok',?)""", (old,))
                     key = db.execute("SELECT * FROM user_api_keys WHERE id='k1'").fetchone()
-                    server._USAGE_PRUNE_AT[0] = 0
+                    server._USAGE_PRUNE_AT[0] = float("-inf")
                     server._record_usage(db, key, "api", "/api/taxonomy")
                     rows = db.execute("SELECT capability FROM usage_events ORDER BY id").fetchall()
                 self.assertEqual([row["capability"] for row in rows], ["/api/taxonomy"])

@@ -509,7 +509,9 @@ def _qps_allow(key_id, route, limit):
 
 
 USAGE_RETENTION_DAYS = 180
-_USAGE_PRUNE_AT = [0.0]
+# 哨兵用 -inf：首次记录一定触发清理。若用 0.0，fresh runner 上 time.monotonic()
+# 可能不足 3600 秒，清理会被推迟到进程启动一小时后。
+_USAGE_PRUNE_AT = [float("-inf")]
 
 
 def _record_usage(db, key_row, kind, capability):
