@@ -20,8 +20,9 @@ jobs:
 
   deploy:
     needs: test
-    # 未配置 Cloudflare Account ID 时跳过，避免刚接入时每次推送都失败。
-    if: vars.CLOUDFLARE_ACCOUNT_ID != ''
+    # 不在 job 级判断 vars.CLOUDFLARE_ACCOUNT_ID：job 级 if 早于 environment
+    # 绑定求值，读不到 environment 变量，会导致 deploy 永远被跳过。
+    # 配置缺失由下面的“检查 Turso 凭据”步骤显式失败。
     runs-on: ubuntu-latest
     environment: openCoursesServer
     steps:

@@ -136,7 +136,7 @@ curl -fsS https://openeduserver.kamaday.me/api/health | python3 -m json.tool
 | Secret | `CLOUDFLARE_API_TOKEN` | Cloudflare API Token，至少需要 Workers Scripts 编辑权限 |
 | Secret | `TURSO_LIBSQL_URL` | Turso 数据库地址，如 `libsql://xxx.turso.io` |
 | Secret | `TURSO_TOKEN` | Turso 访问令牌；缺这个 secret 时部署会中止 |
-| Variable | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Account ID；未配置时部署 job 自动跳过，只跑测试 |
+| Variable | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Account ID；deploy job 直接使用，未配置时部署会失败 |
 | Variable | `SITE_HOST` | 公网域名，用于发布后健康检查；可留空 |
 
 Worker 的运行时密钥（`TURSO_URL`、`TURSO_TOKEN`、`OPENROUTER_API_KEY`、OAuth、邮件等）继续用 `wrangler secret put` 或 Cloudflare 控制台维护，`wrangler deploy` 不会覆盖它们。
