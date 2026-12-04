@@ -12,7 +12,7 @@
 | 行写 | 10 万/天 | 1000 万/月 |
 | FTS5 | 支持 | 支持，trigram 已实测可用 |
 
-当前 `subtitles` 有 1,588,155 行。一次全表 `LIKE`/`instr` 查询就会消耗 159 万行读，
+当前 `subtitles` 有 1,627,148 行。一次全表 `LIKE`/`instr` 查询就会消耗 162 万行读，
 按 D1 的 500 万行/天只够查 3 次；按 Turso 的 5 亿行/月也只够查 300 次。
 所以边缘版**必须避免扫描字幕表**，只用 FTS5 索引检索（见第 7 节）。
 
@@ -84,7 +84,7 @@ python3 scripts/turso_import.py --dir data/turso --batch 10
 `TURSO_URL` 不设时会自动读取 `TURSO_LIBSQL_URL` 并把 `libsql://` 换成 `https://`。
 
 跨境单条往返约 1 秒，`--batch 10` 把 10 条语句合并到一个 `/v2/pipeline` 请求，
-本次 1,588,155 行 + FTS 重建实际耗时约 25 分钟。`--batch` 默认 20，
+首次导入时 1,588,155 行 + FTS 重建实际耗时约 25 分钟。`--batch` 默认 20，
 请求体过大被拒时降到 10 或 5。
 
 特性：
@@ -94,7 +94,7 @@ python3 scripts/turso_import.py --dir data/turso --batch 10
 - 429/5xx 指数退避重试；`UNIQUE constraint failed` 视为已写入
 - 想从头重来：`--no-resume`
 
-写入量估算：字幕 1,588,155 行 + FTS 重建 1,588,155 行 ≈ 318 万行，
+写入量估算：字幕 1,627,148 行 + FTS 重建 1,627,148 行 ≈ 326 万行，
 占免费额度 1000 万行/月的一部分。重复迁移同一个库会重复计费，
 建议每次新建空库再导入。
 
@@ -142,7 +142,7 @@ https://guozhen-api.pans0ul.workers.dev
 
 | 接口 | 结果 |
 | --- | --- |
-| `/api/health` | 217 门课 / 1,588,155 条字幕 / 5 个来源 |
+| `/api/health` | 217 门课 / 1,627,148 条字幕 / 5 个来源 |
 | `/api/search?q=线性代数` | 命中课程正常，带字幕片段数与引用 |
 | `/api/search_subtitles?q=特征值` | 0.6s，返回时间戳和课程名 |
 | `POST /api/agent`（`国学入门课程`） | 约 3–4s，按检索结果回答，无结果时明确说暂未收录 |
@@ -192,7 +192,7 @@ location ~ ^/api/(search|search_subtitles|health)$ {
 - **3 个字符以上**才能走 `MATCH`；Worker 对 1–2 字查询直接返回
   `{"results":[],"hint":"字幕检索至少需要 3 个字符"}`
 - 课程搜索不再 `LEFT JOIN subtitles`，改为「课程字段 LIKE + FTS 命中的课程 id」，
-  避免每次搜索扫 159 万行
+  避免每次搜索扫 162 万行
 - 本地 `scripts/server.py` 仍保留 `instr` 短词查询，两者行为不完全一致
 
 trigram 已实测可用：
@@ -200,8 +200,8 @@ trigram 已实测可用：
 | 查询 | 结果 |
 | --- | --- |
 | `count(*) FROM courses` | 217 |
-| `count(*) FROM subtitles` | 1,588,155 |
-| `count(*) FROM subtitle_search` | 1,588,155 |
+| `count(*) FROM subtitles` | 1,627,148 |
+| `count(*) FROM subtitle_search` | 1,627,148 |
 | `MATCH '"线性代数"'` | 173 |
 | `MATCH '"特征值"'` | 1,763 |
 
@@ -230,7 +230,7 @@ A2A `/a2a` 与 Agent 名片。前端使用的接口已全部在边缘。
 MCP 采用无状态 Streamable HTTP（不签发 session），每个请求独立用 `x-api-key`
 鉴权，因此不再需要长连接状态存储；A2A 同样只支持非流式任务。
 
-字幕检索在边缘版要求 ≥3 个字符：只有 trigram 索引，1–2 字会退化为 159 万行扫描，
+字幕检索在边缘版要求 ≥3 个字符：只有 trigram 索引，1–2 字会退化为 162 万行扫描，
 直接返回工具错误，避免打光 Turso 免费额度（源站走 `instr` 全表匹配）。
 
 账户为什么能迁移：密码哈希是 PBKDF2-SHA256 310,000 次迭代（本机实测约 174ms），

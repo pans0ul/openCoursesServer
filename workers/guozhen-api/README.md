@@ -62,7 +62,7 @@ Cloudflare 边缘，数据来自 Turso（libSQL）。Worker 不依赖任何 npm 
   `get_taxonomy` / `get_coverage` / `list_platforms` / `recommend_courses` /
   `ask_course_agent`，且需在账户页为 Key 单独开通。
 - 计费：`initialize` / `tools/list` / 通知记 `mcp_protocol`；`tools/call` 扣 1 次额度并记 `mcp`。
-- 字幕检索要求 ≥3 个字符：边缘版只有 trigram 索引，1–2 字会退化成 159 万行扫描，
+- 字幕检索要求 ≥3 个字符：边缘版只有 trigram 索引，1–2 字会退化成 162 万行扫描，
   因此直接返回工具错误（源站会走 `instr`）。
 - A2A 只支持 `streaming: false` 的即时任务；`POST /a2a` 与 `/a2a/tasks/send` 都需要
   `x-api-key`，调用计入 `api` 用量。
@@ -108,7 +108,7 @@ chmod 600 .dev.vars
 npx wrangler dev --port 8787
 ```
 
-已用真实 Turso（新加坡 region）验证：`/api/health` 返回 217 门课 / 1,588,155 条字幕，
+已用真实 Turso（新加坡 region）验证：`/api/health` 返回 217 门课 / 1,627,148 条字幕，
 `/api/search?q=线性代数`、`/api/search_subtitles?q=特征值` 和 `/api/agent` 均正常。
 Agent 实测（`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`）单轮约 3–5 秒。
 
@@ -116,6 +116,12 @@ Agent 实测（`nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free`）单轮约 
 需要新增公开静态资源时改 `scripts/build_worker_assets.py` 的白名单。
 
 ## 部署
+
+日常发布走仓库根目录的 GitHub Actions：push `main` 会跑测试 → 备份/迁移 Turso →
+`npm run build:assets` → `wrangler deploy` → 公网健康检查。下面的 secrets 只需首次配置或轮换时执行。
+
+> ⚠️ 不要在同一 Worker 上连接 Cloudflare 的 Git 自动部署（Workers Builds）。
+> 它会在 push 后额外部署一次 assets-only 版本，可能清空 secrets，与 GitHub Actions 冲突。
 
 ```bash
 cd workers/guozhen-api

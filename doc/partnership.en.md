@@ -16,8 +16,8 @@ MCP / A2A endpoints, and AI course Q&A; videos still play on the original platfo
 | Metric | Status |
 |--------|--------|
 | Course catalog | 217 courses (Bilibili 56 / YouTube 81 / NetEase Open Courses 80) |
-| Courses with searchable subtitles | 80 (Bilibili 55 / YouTube 25) |
-| Subtitle segments | ~1.59 million |
+| Courses with searchable subtitles | 136 (Bilibili 55 / YouTube 81) |
+| Subtitle segments | ~1.63 million |
 | Subject coverage | 15 top-level subjects, all with courses |
 | Production shape | Cloudflare Workers + Turso, pages and API on the same domain |
 | Open capabilities | REST search, Agent Q&A, MCP with 8 tools, A2A, API keys and quotas |
@@ -25,7 +25,7 @@ MCP / A2A endpoints, and AI course Q&A; videos still play on the original platfo
 Known gaps:
 
 - NetEase Open Courses currently has metadata only, no subtitles;
-- about 63% of courses are not yet searchable by subtitle;
+- about 37% of courses are not yet searchable by subtitle;
 - 27 second-level subjects have fewer than 3 courses;
 - platform rating data is not integrated yet, only on-site user ratings;
 - the Agent relies on free models, so latency and rate limits are unstable.

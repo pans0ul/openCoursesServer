@@ -209,6 +209,8 @@ python3 scripts/backup_db.py --keep 14
 | 上线后全站共用一份限流额度 | 反向代理没传真实 IP。应用只信任本机回环来的 `CF-Connecting-IP` / `X-Real-IP`；多级代理时把上游出口 IP 加进 `TRUSTED_PROXY_IPS` |
 | Cloudflare 524 | 源站处理超过约 100 秒。检查 Agent 模型调用耗时，或改用异步任务 |
 | Cloudflare 下 A2A/MCP 地址是 http | SSL 模式不是 Full(strict)，或 nginx 没转发 `X-Forwarded-Proto` |
+| CI 备份报 `Invalid header value b'***'` | `TURSO_TOKEN` secret 里混入了换行、空格或控制字符；相关脚本会自动清洗，仍失败时重新写入 secret |
+| push 后 `/api/*` 全 404 或 503 | 检查 Cloudflare Workers Builds 是否仍连着 Git 仓库；assets-only 自动部署会覆盖 Worker 并清空 secrets |
 
 ## 9. 边缘化（Cloudflare Workers + Turso）
 

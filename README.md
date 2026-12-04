@@ -279,10 +279,16 @@ MCP 与 A2A 使用同一个 Key：在账户页「API Key 管理」里按 Key 开
 
 两种方式，按需要选：
 
-- **自有服务器（完整功能）**：nginx + systemd + GitHub Actions，见 `doc/deploy.md`
+- **自有服务器（完整功能）**：nginx + systemd，源站代码与语料手工同步，见 `doc/deploy.md`
 - **Cloudflare Workers + Turso（搜索 + Agent + 账户）**：搜索、Agent 问答、OAuth 登录、
   评分与申请跑边缘，数据放 Turso，线上 `https://openeduserver.kamaday.me`，
-  见 `doc/turso.md` 和 `workers/guozhen-api/README.md`
+  由 GitHub Actions 自动部署，见 `doc/turso.md` 和 `workers/guozhen-api/README.md`
+
+推送 `main` 会自动执行：完整测试 → 备份 Turso → 结构迁移 → 构建静态资源 → 部署 Worker
+→ 公网健康检查。首次配置和排障见 [doc/deploy.md](doc/deploy.md) 第 6 节。
+
+> ⚠️ 不要同时启用 Cloudflare 的 Git 自动部署（Workers Builds）。它会在 push 后额外部署
+> 一次 assets-only 版本，可能清空 Worker secrets，与 GitHub Actions 冲突。
 
 发布前检查、数据库迁移顺序、回滚和监控见 [doc/release.md](doc/release.md)。
 
@@ -306,7 +312,7 @@ MCP 与 A2A 使用同一个 Key：在账户页「API Key 管理」里按 Key 开
 | 指标 | 数值 |
 |---|---|
 | 免费课程 | 217 门（B站 56 / YouTube 81 / 网易公开课 80） |
-| 字幕片段 | 1,588,155 条（80 门课有字幕） |
+| 字幕片段 | 1,627,148 条（136 门课有字幕） |
 | 数据库大小 | 约 514 MB |
 | 待分类课程 | 0 门 |
 
@@ -318,6 +324,6 @@ MCP 与 A2A 使用同一个 Key：在账户页「API Key 管理」里按 Key 开
 
 | 规模 | 字幕条数 | 数据库大小（估算） |
 |------|---------|----------|
-| 当前 217 门（80 门有字幕） | 158.8 万条 | 514 MB |
+| 当前 217 门（136 门有字幕） | 162.7 万条 | 514 MB |
 | 300 门有字幕 | ~330 万条 | ~1.0 GB |
 | 1000 门有字幕 | ~1100 万条 | ~3.3 GB |

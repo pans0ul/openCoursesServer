@@ -310,10 +310,19 @@ Prefer a GitHub issue titled with `[合作]` or the site's "Apply for access" fo
 
 Two options:
 
-- **Own server (full features)**: nginx + systemd + GitHub Actions, see `doc/deploy.md`
+- **Own server (full features)**: nginx + systemd; origin code and corpus are synced manually, see `doc/deploy.md`
 - **Cloudflare Workers + Turso (search + Agent + accounts)**: search, Agent Q&A, OAuth login,
   ratings, and applications run at the edge with data in Turso; live at
-  `https://openeduserver.kamaday.me` — see `doc/turso.md` and `workers/guozhen-api/README.md`
+  `https://openeduserver.kamaday.me` — deployed automatically by GitHub Actions, see
+  `doc/turso.md` and `workers/guozhen-api/README.md`
+
+Every push to `main` runs: full tests → Turso backup → schema migration → asset build →
+Worker deploy → public health check. Initial setup and troubleshooting are in
+[doc/deploy.md](doc/deploy.md) section 6.
+
+> ⚠️ Do not enable Cloudflare's Git integration (Workers Builds) on the same Worker. It
+> deploys an extra assets-only version after each push, which can wipe Worker secrets and
+> conflict with GitHub Actions.
 
 Pre-release checks, database migration order, rollback, and monitoring are in
 [doc/release.md](doc/release.md) (Chinese).
@@ -339,7 +348,7 @@ Current database (`data/courses_catalog.db`), measured:
 | Metric | Value |
 |---|---|
 | Free courses | 217 (Bilibili 56 / YouTube 81 / NetEase 80) |
-| Subtitle segments | 1,588,155 (80 courses have subtitles) |
+| Subtitle segments | 1,627,148 (136 courses have subtitles) |
 | Database size | ~514 MB |
 | Unclassified courses | 0 |
 
@@ -352,6 +361,6 @@ video length):
 
 | Scale | Subtitle rows | Database size (estimated) |
 |------|---------|----------|
-| Current 217 courses (80 with subtitles) | 1.588M | 514 MB |
+| Current 217 courses (136 with subtitles) | 1.627M | 514 MB |
 | 300 courses with subtitles | ~3.3M | ~1.0 GB |
 | 1000 courses with subtitles | ~11M | ~3.3 GB |

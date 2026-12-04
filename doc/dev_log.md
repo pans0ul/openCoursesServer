@@ -500,3 +500,22 @@
 - **CI 集成**：`deploy.yml` 改为 测试 → 检查 Turso 凭据 → 备份（artifact 保留 14 天）
   → `--dry-run` → `--apply` → `build:assets` → `wrangler deploy` → 健康检查。
   缺少 `TURSO_LIBSQL_URL` / `TURSO_TOKEN` 时直接失败，避免新代码跑在旧结构上。
+
+### CI/CD 部署链路收敛（2026-12-04）
+
+- **job 条件**：移除 deploy job 级 `if: vars.CLOUDFLARE_ACCOUNT_ID != ''`。
+  job 级 `if` 在 environment 绑定之前求值，读不到 environment 变量，导致配置齐全时
+  deploy 仍被跳过；改为在 job 内检查 Turso 凭据，缺失时显式失败。
+- **令牌清洗**：新增 `scripts/turso_credentials.py`，去掉 `TURSO_TOKEN` 的包裹引号、
+  首尾和内部空白/控制字符，并校验剩余字符是合法 JWT/base64url 可见 ASCII。
+  `backup_turso.py`、`migrate_turso.py`、两个同步脚本、`turso_import.py` 和旧迁移脚本
+  统一接入。CI 备份不再因 `ValueError: Invalid header value` 失败。
+- **Cloudflare Git 自动部署**：发现同一 Worker 还连着 Cloudflare Workers Builds，
+  push 后会额外生成 assets-only 版本（无 `fetch` handler、无 bindings），
+  覆盖 Worker 并清空 secrets。已在 Dashboard 断开，并在 `doc/deploy.md`、
+  `doc/release.md`、README 中增加警告。
+- **验证**：push run `47429341974` 全绿（测试 → 备份 → 迁移 → 构建 → 部署 → 健康检查）；
+  `/api/health` 返回 217 门课 / 1,627,148 条字幕，11 个 Worker secrets 保留；
+  搜索、字幕搜索、OAuth providers 正常。
+- **文档**：README / README.en / partnership / turso / api / release / deploy /
+  worker README 同步更新当前统计、CI 流程和 Git 自动部署冲突说明。

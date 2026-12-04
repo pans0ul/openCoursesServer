@@ -156,11 +156,11 @@ Access-Control-Expose-Headers: Mcp-Session-Id
 {
   "ok": true,
   "project": "GuozhenServer",
-  "version": "1.13.1",
+  "version": "1.14.0",
   "started_at": "2026-12-03T02:00:00+00:00",
   "account_quota_monthly": 1000,
   "courses": 217,
-  "subtitle_segments": 1588155,
+  "subtitle_segments": 1627148,
   "sources": [{ "id": "bilibili", "label": "B站公开课", "status": "live" }],
   "llm_provider": "openrouter",
   "email_configured": true,
@@ -571,7 +571,7 @@ Key 不存在、已撤销或不属于当前用户返回 `404`。
   "keys": 120,
   "pending_applications": 3,
   "courses": 217,
-  "subtitle_segments": 1588155
+  "subtitle_segments": 1627148
 }
 ```
 
@@ -726,7 +726,7 @@ Content-Type: application/json
   "name": "果真Server Agent",
   "description": "公开课索引 Agent，可搜索课程、检索字幕时间戳、推荐课程并回答课程问题",
   "url": "https://openeduserver.kamaday.me/a2a",
-  "version": "1.13.1",
+  "version": "1.14.0",
   "capabilities": { "streaming": false, "pushNotifications": false },
   "skills": [
     {

@@ -28,7 +28,7 @@ grep '"version"' workers/guozhen-api/package.json
 ### 1. 备份 Turso
 
 ```bash
-# 默认备份 schema + 账户/课程/申请等小表，跳过 159 万行字幕
+# 默认备份 schema + 账户/课程/申请等小表，跳过 160 万+ 行字幕
 python3 scripts/backup_turso.py
 
 # 完整备份（较慢，字幕也会导出）
@@ -105,10 +105,18 @@ python3 scripts/sync_video_parts_turso.py --dry-run
 
 推送 `main` 后，`.github/workflows/deploy.yml` 会在测试通过后依次执行：
 检查 Turso 凭据 → 备份 Turso → `migrate_turso.py --dry-run` → `--apply`
-→ `npm run build:assets` → `npx wrangler deploy`。
+→ `npm run build:assets` → `npx wrangler deploy` → 公网健康检查。
 
 需要在仓库配置 `CLOUDFLARE_API_TOKEN`、`TURSO_LIBSQL_URL`、`TURSO_TOKEN`
 和 `CLOUDFLARE_ACCOUNT_ID`；缺 Turso 凭据时部署会中止，避免新代码跑在旧结构上。
+
+> ⚠️ 不要在同一 Worker 上连接 Cloudflare 的 Git 自动部署（Workers Builds）。
+> 它会在 push 后额外部署一次 assets-only 版本，可能清空 Worker secrets，
+> 与 GitHub Actions 冲突。使用自动部署前先到
+> Dashboard → Workers & Pages → `guozhen-api` → Settings → Builds 断开 Git 仓库。
+
+`TURSO_TOKEN` 偶尔会带换行、空格或包裹引号；CI 脚本会先清洗再放进请求头。
+如果备份步骤仍报 `Invalid header value`，重新写入一次 secret 即可。
 
 手工发布仍可执行：
 
