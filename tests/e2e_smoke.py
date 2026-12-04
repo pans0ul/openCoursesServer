@@ -602,8 +602,10 @@ def run_all(client, db_path, base):
         db.commit()
         db.close()
         headers = {"Authorization": f"Bearer {state['key']}"}
-        first, _, _ = client.request("GET", "/api/taxonomy", headers=headers)
-        second, _, _ = client.request("GET", "/api/taxonomy", headers=headers)
+        # 用未被其他用例调用过的路由，避免 1 秒滑窗里残留同一 Key 的旧请求；
+        # CI 上整套用例不到 1 秒，复用 /api/taxonomy 会让第一次请求就被限流。
+        first, _, _ = client.request("GET", "/api/coverage", headers=headers)
+        second, _, _ = client.request("GET", "/api/coverage", headers=headers)
         assert first == 200 and second == 429, (first, second)
         db = sqlite3.connect(db_path)
         db.execute("UPDATE user_api_keys SET qps=2 WHERE id=?", (state["key_id"],))
@@ -614,7 +616,10 @@ def run_all(client, db_path, base):
 
     def quota_shared():
         db = sqlite3.connect(db_path)
-        db.execute("UPDATE user_api_keys SET used_this_month=1000 WHERE id=?", (state["key_id"],))
+        # 先关掉 QPS（0 = 不限），确保下面命中的一定是额度而不是限流，
+        # 否则 CI 上相邻用例落在 1 秒窗口内会返回“太频繁”。
+        db.execute("UPDATE user_api_keys SET used_this_month=1000,qps=0 WHERE id=?",
+                   (state["key_id"],))
         db.commit()
         db.close()
         status, data, _ = client.request("GET", "/api/taxonomy",
@@ -627,7 +632,8 @@ def run_all(client, db_path, base):
             headers={"x-api-key": state["key"]})
         assert status == 429 and "quota" in data["error"]["message"]
         db = sqlite3.connect(db_path)
-        db.execute("UPDATE user_api_keys SET used_this_month=0 WHERE id=?", (state["key_id"],))
+        db.execute("UPDATE user_api_keys SET used_this_month=0,qps=2 WHERE id=?",
+                   (state["key_id"],))
         db.commit()
         db.close()
 
