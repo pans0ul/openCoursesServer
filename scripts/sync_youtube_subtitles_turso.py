@@ -23,6 +23,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.turso_credentials import token_from_env  # noqa: E402
 DEFAULT_DB = ROOT / "data" / "courses_catalog.db"
 
 DELETE_SUBTITLES = "DELETE FROM subtitles WHERE course_id=?"
@@ -193,7 +196,7 @@ def main():
     env = load_env()
     base = (os.environ.get("TURSO_URL") or os.environ.get("TURSO_LIBSQL_URL")
             or env.get("TURSO_LIBSQL_URL") or env.get("TURSO_URL") or "").strip()
-    token = (os.environ.get("TURSO_TOKEN") or env.get("TURSO_TOKEN") or "").strip()
+    token = token_from_env(env)
     if not base or not token:
         print("缺少 TURSO_LIBSQL_URL / TURSO_URL 与 TURSO_TOKEN", file=sys.stderr)
         return 1

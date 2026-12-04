@@ -28,6 +28,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.turso_credentials import token_from_env  # noqa: E402
 
 MIGRATIONS_DIR = ROOT / "migrations" / "turso"
 LEDGER_TABLE = "schema_migrations"
@@ -219,7 +222,7 @@ def endpoint():
         or env.get("TURSO_URL")
         or ""
     ).strip()
-    token = (os.environ.get("TURSO_TOKEN") or env.get("TURSO_TOKEN") or "").strip()
+    token = token_from_env(env)
     if not base or not token:
         raise SystemExit("缺少 TURSO_LIBSQL_URL / TURSO_URL 与 TURSO_TOKEN")
     return base.replace("libsql://", "https://").rstrip("/") + "/v2/pipeline", token

@@ -19,6 +19,9 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.turso_credentials import token_from_env  # noqa: E402
 
 STATEMENTS = [
     """CREATE TABLE IF NOT EXISTS oauth_identities (
@@ -68,7 +71,7 @@ def pipeline(url, token, sql):
 def main():
     env = load_env()
     base = env.get("TURSO_LIBSQL_URL", "")
-    token = env.get("TURSO_TOKEN", "")
+    token = token_from_env(env)
     if not base or not token:
         print("缺少 TURSO_LIBSQL_URL / TURSO_TOKEN", file=sys.stderr)
         return 1

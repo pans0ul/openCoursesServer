@@ -25,6 +25,11 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from scripts.turso_credentials import clean_token  # noqa: E402
+
 PROGRESS_NAME = ".progress.json"
 
 
@@ -139,6 +144,10 @@ def main():
     parser.add_argument("--batch", type=int, default=20,
                         help="每个 HTTP 请求合并多少条语句（默认 20）")
     args = parser.parse_args()
+    try:
+        args.token = clean_token(args.token)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
     directory = Path(args.dir)
     files = sorted(directory.glob("*.sql"))

@@ -1,5 +1,8 @@
+import os
 import unittest
+from unittest import mock
 
+from scripts import backup_turso
 from scripts.backup_turso import from_value
 
 
@@ -13,6 +16,19 @@ class TursoValueTests(unittest.TestCase):
 
     def test_unknown_type_falls_back_to_raw_value(self):
         self.assertEqual(from_value({"type": "custom", "value": "x"}), "x")
+
+
+class EndpointTests(unittest.TestCase):
+    def test_cleans_embedded_newlines_in_token(self):
+        env = {
+            "TURSO_URL": "",
+            "TURSO_LIBSQL_URL": "libsql://example.turso.io",
+            "TURSO_TOKEN": "eyJ\nabc.def",
+        }
+        with mock.patch.dict(os.environ, env, clear=False):
+            url, token = backup_turso.endpoint()
+        self.assertEqual(url, "https://example.turso.io/v2/pipeline")
+        self.assertEqual(token, "eyJabc.def")
 
 
 if __name__ == "__main__":

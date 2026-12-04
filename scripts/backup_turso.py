@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts.export_for_turso import quote  # noqa: E402
+from scripts.turso_credentials import token_from_env  # noqa: E402
 
 SMALL_TABLES = [
     "users",
@@ -60,7 +61,7 @@ def endpoint():
     env = load_env()
     base = (os.environ.get("TURSO_URL") or os.environ.get("TURSO_LIBSQL_URL")
             or env.get("TURSO_LIBSQL_URL") or env.get("TURSO_URL") or "").strip()
-    token = (os.environ.get("TURSO_TOKEN") or env.get("TURSO_TOKEN") or "").strip()
+    token = token_from_env(env)
     if not base or not token:
         raise SystemExit("缺少 TURSO_URL / TURSO_LIBSQL_URL 与 TURSO_TOKEN")
     return base.replace("libsql://", "https://").rstrip("/") + "/v2/pipeline", token
