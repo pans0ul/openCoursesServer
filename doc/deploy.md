@@ -128,7 +128,8 @@ curl -fsS https://openeduserver.kamaday.me/api/health | python3 -m json.tool
 
 源站 Python 服务和课程/字幕语料同步**仍为手工操作**，不在这个 workflow 中。
 
-在仓库 **Settings → Secrets and variables → Actions** 配置：
+在仓库 **Settings → Secrets and variables → Actions** 配置（放在
+`openCoursesServer` environment 下或仓库级都可以，deploy job 已声明该 environment）：
 
 | 类型 | 名称 | 说明 |
 |---|---|---|

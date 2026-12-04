@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-worker-production
+  group: deploy-worker
   cancel-in-progress: false
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
     # 未配置 Cloudflare Account ID 时跳过，避免刚接入时每次推送都失败。
     if: vars.CLOUDFLARE_ACCOUNT_ID != ''
     runs-on: ubuntu-latest
-    environment: production
+    environment: openCoursesServer
     steps:
       - uses: actions/checkout@v4
 
@@ -40,10 +40,12 @@ jobs:
       - name: 检查 Turso 凭据
         env:
           TURSO_LIBSQL_URL: ${{ secrets.TURSO_LIBSQL_URL }}
+          TURSO_URL: ${{ secrets.TURSO_URL }}
           TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
         run: |
+          url="${TURSO_LIBSQL_URL:-${TURSO_URL:-}}"
           missing=""
-          if [ -z "$TURSO_LIBSQL_URL" ]; then missing="$missing TURSO_LIBSQL_URL"; fi
+          if [ -z "$url" ]; then missing="$missing TURSO_LIBSQL_URL(或 TURSO_URL)"; fi
           if [ -z "$TURSO_TOKEN" ]; then missing="$missing TURSO_TOKEN"; fi
           if [ -n "$missing" ]; then
             echo "::error::缺少 secrets:$missing。结构迁移未执行，部署已中止。"
@@ -53,6 +55,7 @@ jobs:
       - name: 备份 Turso（schema + 小表，跳过字幕）
         env:
           TURSO_LIBSQL_URL: ${{ secrets.TURSO_LIBSQL_URL }}
+          TURSO_URL: ${{ secrets.TURSO_URL }}
           TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
         run: python3 scripts/backup_turso.py --out data/backups/turso
 
@@ -67,6 +70,7 @@ jobs:
       - name: 迁移试运行（事务内执行后回滚）
         env:
           TURSO_LIBSQL_URL: ${{ secrets.TURSO_LIBSQL_URL }}
+          TURSO_URL: ${{ secrets.TURSO_URL }}
           TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
         run: |
           python3 scripts/migrate_turso.py --status
@@ -75,6 +79,7 @@ jobs:
       - name: 迁移执行
         env:
           TURSO_LIBSQL_URL: ${{ secrets.TURSO_LIBSQL_URL }}
+          TURSO_URL: ${{ secrets.TURSO_URL }}
           TURSO_TOKEN: ${{ secrets.TURSO_TOKEN }}
         run: python3 scripts/migrate_turso.py --apply
 
