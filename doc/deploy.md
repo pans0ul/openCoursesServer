@@ -141,6 +141,12 @@ curl -fsS https://openeduserver.kamaday.me/api/health | python3 -m json.tool
 
 Worker 的运行时密钥（`TURSO_URL`、`TURSO_TOKEN`、`OPENROUTER_API_KEY`、OAuth、邮件等）继续用 `wrangler secret put` 或 Cloudflare 控制台维护，`wrangler deploy` 不会覆盖它们。
 
+> ⚠️ 不要在同一 Worker 上同时启用 Cloudflare 的 Git 自动部署（Workers Builds）。
+> 它会在 push 后额外部署一次，可能只上传 `public/` 静态资源（assets-only），
+> 导致 Worker 没有 `fetch` handler 并清空 secrets，与 GitHub Actions 冲突。
+> 使用本 workflow 时，请在 Dashboard → Workers & Pages → `guozhen-api`
+> → Settings → Builds 断开 Git 仓库。
+
 手工发布仍可执行：
 
 ```bash
