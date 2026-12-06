@@ -2,23 +2,32 @@
 
 **中文** | [English](README.en.md)
 
-聚合 B站、YouTube、网易公开课等平台的公开课字幕，支持按关键词检索字幕内容，命中后直接跳转到视频对应播放进度。
+聚合 B站、YouTube、网易等国内外公开课平台的真实教育数据开放平台，支持按关键词检索字幕内容，命中后直接跳转到视频对应播放进度。
 
 - **站内评分**：登录用户可给课程打 1-5 星，按“站内用户评分”来源展示
 - **搜索结果跳到原平台学习**，本项目只做索引
-- **字幕与视频进度一一对应**，B站/YouTube 点击时间戳直接定位
+- **字幕与视频进度一一对应**，点击时间戳直接定位
+- **支持API,MCP,A2A接口**
+
+
+## 项目背景
+
+AI 能快速生成流畅、看似可信的答案，但流畅不等于真实。教育需要的不只是信息，更需要能够查证来源、回到真实材料并形成独立判断的过程。果真Server希望用技术帮助学习者接近真实课程内容，而不是用生成内容取代学习和验证。
+
+因此，平台聚合公开课索引与字幕检索，展示课程来源，并尽可能将字幕命中定位到原视频的播放进度，方便学习者回到原课程核对上下文。Agent 问答也以站内课程和字幕检索结果作为参考并提供引用；
+
+项目理念详见[《教育应是通往真实的桥，而非幻觉的笼》](doc/about.md)。
 
 ---
 
 ## 快速复现（本地运行）
 
 ```bash
-git clone https://github.com/你的用户名/openCoursesServer.git
+git clone https://github.com/pans0ul/openCoursesServer.git
 cd openCoursesServer
 
 # 配置登录凭据（见下方说明）
 cp .env.example .env
-# 编辑 .env，填入 BILIBILI_SESSDATA 和 YOUTUBE_API_KEY
 
 # 一键构建索引 + 启动
 bash scripts/bootstrap.sh
@@ -189,13 +198,13 @@ python3 scripts/ingest.py --courses course_metadata.jsonl
 
 ## JSONL 格式说明
 
-每行一条字幕，贡献者可以手工编写。课程分类、类型、收费状态和平台评分是可选元数据：
+课程分类、类型、收费状态和平台评分是可选元数据：
 
 ```json
 {"course":{"platform":"平台名","title":"课程标题","url":"https://...","category":"数学与统计","subcategory":"线性代数","tags":["矩阵","特征值"],"course_type":"课程","access_type":"free","rating":{"value":4.8,"scale":5,"count":126,"source":"课程平台","checked_at":"2026-11-24"}},"video_id":"唯一ID","start_ms":18780,"end_ms":24270,"text":"字幕文字","source_url":""}
 ```
 
-课程学习内容需付费才能访问时，不收录。导入时将 `course.access_type` 设为 `paid` 会拒绝该行；不确定时使用 `unknown`，确认免费时使用 `free`。VTT/SRT 转换器默认写入 `unknown`；确认免费后使用 `--access-type free`。`unknown` 课程会暂存，但不会出现在课程或字幕搜索及覆盖统计中。`course.rating` 可省略；如填写，`value` 与 `scale` 必须同时提供，且满足 `0 <= value <= scale`。只记录平台评分汇总，不导入用户评论原文。课程目录和收录标准草案见 [doc/mvp_course_taxonomy_draft.md](doc/mvp_course_taxonomy_draft.md)。
+导入时将 `course.access_type` 设为 `paid` 会拒绝该行；不确定时使用 `unknown`，确认免费时使用 `free`。VTT/SRT 转换器默认写入 `unknown`；确认免费后使用 `--access-type free`。`unknown` 课程会暂存，但不会出现在课程或字幕搜索及覆盖统计中。`course.rating` 可省略；如填写，`value` 与 `scale` 必须同时提供，且满足 `0 <= value <= scale`。只记录平台评分汇总，不导入用户评论原文。课程目录和收录标准草案见 [doc/mvp_course_taxonomy_draft.md](doc/mvp_course_taxonomy_draft.md)。
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
@@ -266,7 +275,7 @@ MCP 与 A2A 使用同一个 Key：在账户页「API Key 管理」里按 Key 开
 
 ## 合作与支持
 
-项目当前需要的资源、合作方式、边界和联系方式：
+目前项目提供线上运行的感谢方是cloudflare与turso，使用的是免费额度，因此项目得以上线。但是项目的延时和体验较差。现需要的资源、合作方式、边界和联系方式：
 
 - [合作与资源需求（中文）](doc/partnership.md)
 - [Partnership and Resource Needs（English）](doc/partnership.en.md)
@@ -315,15 +324,3 @@ MCP 与 A2A 使用同一个 Key：在账户页「API Key 管理」里按 Key 开
 | 字幕片段 | 1,627,148 条（136 门课有字幕） |
 | 数据库大小 | 约 514 MB |
 | 待分类课程 | 0 门 |
-
----
-
-## 估算
-
-按“有字幕课程平均约 1.1 万条片段 / 约 3.3 MB”外推（实际取决于视频时长）：
-
-| 规模 | 字幕条数 | 数据库大小（估算） |
-|------|---------|----------|
-| 当前 217 门（136 门有字幕） | 162.7 万条 | 514 MB |
-| 300 门有字幕 | ~330 万条 | ~1.0 GB |
-| 1000 门有字幕 | ~1100 万条 | ~3.3 GB |

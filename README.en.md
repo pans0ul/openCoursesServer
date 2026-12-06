@@ -9,6 +9,15 @@ subtitle text, and jumps straight to the matching playback position when a subti
 - **Search results lead back to the original platform** — this project only indexes
 - **Subtitles map one-to-one to playback positions**: clicking a timestamp jumps to the exact
   moment on Bilibili / YouTube
+- **API, MCP, and A2A support**
+
+## Project background
+
+AI can quickly produce fluent, convincing answers, but fluency is not the same as truth. Education needs more than information: learners need ways to check sources, return to original materials, and form their own judgments. GuozhenServer uses technology to help learners reach real course materials, rather than letting generated content replace learning and verification.
+
+The platform brings together open-course indexes and searchable subtitles, shows where courses come from, and links subtitle matches to the corresponding playback position whenever possible. This helps learners return to the original course and check the surrounding context. Agent answers also draw on and cite course and subtitle search results; they should be checked against the original materials.
+
+Read the full project statement, ["Education Should Be a Bridge to Reality, Not a Cage of Illusion"](doc/about.md) (Chinese).
 
 > Deeper docs (`doc/deploy.md`, `doc/turso.md`, `doc/release.md`,
 > `doc/mvp_course_taxonomy_draft.md`) are currently Chinese-only.
@@ -18,15 +27,16 @@ subtitle text, and jumps straight to the matching playback position when a subti
 ## Quick start (local)
 
 ```bash
-git clone https://github.com/<your-name>/openCoursesServer.git
+git clone https://github.com/pans0ul/openCoursesServer.git
 cd openCoursesServer
 
 # Configure credentials (see below)
 cp .env.example .env
-# Edit .env and fill in BILIBILI_SESSDATA and YOUTUBE_API_KEY
 
-# Build the index and start
+# Build the local index; the script prints the service start command when it finishes
 bash scripts/bootstrap.sh
+
+# Start the local service
 python3 scripts/server.py
 # Open http://127.0.0.1:8000
 ```
@@ -79,6 +89,14 @@ python3 scripts/backfill_bilibili_parts.py
 python3 scripts/check_bilibili_availability.py --dry-run
 python3 scripts/check_bilibili_availability.py
 python3 scripts/sync_video_parts_turso.py        # sync availability and part mappings to Turso
+
+# Backfill missing YouTube subtitles with yt-dlp (repeatable; only courses without subtitles)
+python3 scripts/backfill_youtube_subtitles.py --dry-run
+python3 scripts/backfill_youtube_subtitles.py
+
+# Incrementally sync new subtitles to Turso (only courses with mismatched counts)
+python3 scripts/sync_youtube_subtitles_turso.py --dry-run
+python3 scripts/sync_youtube_subtitles_turso.py
 ```
 
 Search hits include a `video_url`: for multi-part Bilibili courses it carries
@@ -297,7 +315,9 @@ application notice to `APPLY_NOTIFY_EMAIL` (falling back to `ADMIN_EMAILS` on th
 
 ## Partnership and support
 
-Resources we need, ways to collaborate, boundaries, and contact details:
+The project is currently online thanks to Cloudflare and Turso, using their free tiers. This has
+made the service possible, but latency and the overall experience remain limited. For resource
+needs, collaboration options, boundaries, and contact details, see:
 
 - [Partnership and Resource Needs (English)](doc/partnership.en.md)
 - [合作与资源需求（中文）](doc/partnership.md)
@@ -353,14 +373,3 @@ Current database (`data/courses_catalog.db`), measured:
 | Unclassified courses | 0 |
 
 ---
-
-## Estimates
-
-Extrapolating from "a course with subtitles averages ~11k segments / ~3.3 MB" (actual depends on
-video length):
-
-| Scale | Subtitle rows | Database size (estimated) |
-|------|---------|----------|
-| Current 217 courses (136 with subtitles) | 1.627M | 514 MB |
-| 300 courses with subtitles | ~3.3M | ~1.0 GB |
-| 1000 courses with subtitles | ~11M | ~3.3 GB |
