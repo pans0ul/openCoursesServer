@@ -2,20 +2,21 @@
 
 **English** | [中文](README.md)
 
-Aggregates subtitles from Bilibili, YouTube, and NetEase Open Courses, lets you search inside
-subtitle text, and jumps straight to the matching playback position when a subtitle hits.
+Aggregates real open-course data from platforms including Bilibili, YouTube, and NetEase,
+providing open-course data services across the web.
 
 - **On-site ratings**: signed-in users can rate a course from 1 to 5 stars; shown as "on-site user rating"
 - **Search results lead back to the original platform** — this project only indexes
 - **Subtitles map one-to-one to playback positions**: clicking a timestamp jumps to the exact
   moment on Bilibili / YouTube
-- **API, MCP, and A2A support**
+- **API, MCP, and A2A support**, including AI agent integration
+- **AI Q&A support**
 
 ## Project background
 
 AI can quickly produce fluent, convincing answers, but fluency is not the same as truth. Education needs more than information: learners need ways to check sources, return to original materials, and form their own judgments. GuozhenServer uses technology to help learners reach real course materials, rather than letting generated content replace learning and verification.
 
-The platform brings together open-course indexes and searchable subtitles, shows where courses come from, and links subtitle matches to the corresponding playback position whenever possible. This helps learners return to the original course and check the surrounding context. Agent answers also draw on and cite course and subtitle search results; they should be checked against the original materials.
+The platform brings together open-course indexes and searchable subtitles, shows where courses come from, and links subtitle matches to the corresponding playback position whenever possible. This helps learners return to the original course and check the surrounding context. Agent answers draw on course and subtitle search results and provide references.
 
 Read the full project statement, ["Education Should Be a Bridge to Reality, Not a Cage of Illusion"](doc/about.md) (Chinese).
 
@@ -315,9 +316,9 @@ application notice to `APPLY_NOTIFY_EMAIL` (falling back to `ADMIN_EMAILS` on th
 
 ## Partnership and support
 
-The project is currently online thanks to Cloudflare and Turso, using their free tiers. This has
-made the service possible, but latency and the overall experience remain limited. For resource
-needs, collaboration options, boundaries, and contact details, see:
+The project relies on free tiers across several platforms, so latency and the overall experience
+may remain limited. For resource needs, collaboration options, boundaries, and contact details,
+see:
 
 - [Partnership and Resource Needs (English)](doc/partnership.en.md)
 - [合作与资源需求（中文）](doc/partnership.md)
