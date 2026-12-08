@@ -1730,7 +1730,7 @@ def handle_a2a_task(task_data, base_url):
 # 源码 / .git 都会变成可下载文件，因此必须显式允许，而不是显式禁止。
 STATIC_FILES = {
     "/", "/index.html", "/about.html", "/account.html",
-    "/terms.html", "/privacy.html", "/app.js", "/account.js", "/styles.css",
+    "/terms.html", "/privacy.html", "/app.js", "/account.js", "/legal.js", "/styles.css",
     "/robots.txt", "/sitemap.xml",
 }
 STATIC_DIRS = ("/logos/",)

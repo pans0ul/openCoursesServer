@@ -45,7 +45,20 @@ const EN = {
   '登录后管理 API key、查看使用量和收藏课程。':'Manage API keys, usage, and saved courses after signing in.','昵称':'Display name','邮箱':'Email','密码（至少 8 位）':'Password (at least 8 characters)','退出登录':'Sign out','本月 API 使用量':'API usage this month','创建 API key':'Create API key','API keys':'API keys',
   '来源平台公开课程':'Public course from source platform','字幕尚未接入':'Captions not available','字幕命中：':'Caption match:','条字幕命中':'caption matches','字幕命中见上方。':'Caption matches are shown above.','点击跳转原平台':'Click to open the original platform','没有找到相关课程':'No related courses found','暂无课程':'No courses yet','换个关键词试试。':'Try a different keyword.','先运行同步命令获取课程。':'Run the catalog sync to add courses.','字幕命中：':'Caption matches','选择上方分类即可筛选课程':'Choose a subject above to filter courses','运行同步命令后会自动更新课程列表':'The course list updates after syncing the catalog','正在查询课程索引…':'Searching the course catalog…','索引服务暂不可用':'Catalog service is unavailable','课程索引服务未连接':'Course catalog is not connected','请先运行 python3 scripts/ingest_bilibili.py 同步课程，再启动 python3 scripts/server.py。':'Sync courses, then start the server.',
   '登录':'Sign in','收藏':'Save course','前往课程':'Open course','已接入':'Connected','待平台授权':'Awaiting platform authorization','来源平台':'Source platform','申请接入果真':'Request API access','接入公开课索引，获取 API 访问权限':'Access the open course catalog API','个人开发者':'Individual','企业 / 机构':'Company / Institution','姓名 / 机构名称 *':'Name / Organization *','联系邮箱 *':'Contact email *','平台名称（如有）':'Platform name (optional)','你的名字或机构名':'Your name or organization','你的平台或产品名称':'Your platform or product name','平台或机构名称':'Your platform or organization','简要描述你希望如何使用本 API':'Briefly describe how you plan to use this API','API 接入端点（如有）':'API endpoint (optional)','用途描述':'Intended use','选择套餐':'Choose a plan','提交申请':'Submit request','申请已提交！':'Request submitted!','我们将在 1-3 个工作日内审核并通过邮件回复。':'We will review your request and reply by email within 1–3 business days.','申请编号':'Request ID','姓名和邮箱为必填项':'Name and email are required','提交失败':'Submission failed','网络错误，请稍后重试':'Network error. Please try again.','网络错误，请稍后重试。':'Network error. Please try again.','正在思考…':'Thinking…','果真助手':'Guozhen Assistant','你好！我是果真 AI 助手，可以帮你推荐课程、解答学习问题。试试问我：「推荐入门机器学习的课程」':'Hi! I’m the Guozhen assistant. Ask me to recommend courses or help with your studies.','发送':'Send','问我任何关于公开课的问题…':'Ask me anything about open courses…','打开菜单':'Open menu','搜索课程或字幕：线性代数、机器学习、梯度下降…':'Search courses or captions: linear algebra, machine learning…','关键方程 ax=λx，x 是特征向量':'The key equation is ax=λx, where x is an eigenvector','首先要找到特征值，找到特征向量':'First find the eigenvalues and eigenvectors','真实公开课数据开放平台 · 课程内容及播放由原平台提供':'Open Course Data Platform · Course content and playback are provided by the original platforms','，':',',
-  '搜索方式':'Search mode','搜索课程':'Search courses','问 Agent':'Ask Agent','提问':'Ask','问我任何关于公开课的问题：推荐入门机器学习的课程…':'Ask anything about open courses, e.g. “recommend a beginner machine learning course”','Agent 回答会引用站内课程与字幕':'Answers cite courses and captions from this site','Agent 回答':'Agent answer','问题：':'Question: ','相关课程':'Related courses','字幕里的相关内容':'Relevant captions','回答基于站内课程索引与字幕生成，内容仅供参考。':'Answers are generated from this site’s course index and captions, for reference only.','改用搜索查看课程 →':'Browse matching courses →','正在检索站内课程…':'Searching this site’s courses…','Agent 服务暂不可用':'Agent service is unavailable'
+  '搜索方式':'Search mode','搜索课程':'Search courses','问 Agent':'Ask Agent','提问':'Ask','问我任何关于公开课的问题：推荐入门机器学习的课程…':'Ask anything about open courses, e.g. “recommend a beginner machine learning course”','Agent 回答会引用站内课程与字幕':'Answers cite courses and captions from this site','Agent 回答':'Agent answer','问题：':'Question: ','相关课程':'Related courses','字幕里的相关内容':'Relevant captions','回答基于站内课程索引与字幕生成，内容仅供参考。':'Answers are generated from this site’s course index and captions, for reference only.','改用搜索查看课程 →':'Browse matching courses →','正在检索站内课程…':'Searching this site’s courses…','Agent 服务暂不可用':'Agent service is unavailable',
+  // 品牌、页脚与无障碍标签
+  '果真Server':'GuozhenServer','果真Server logo':'GuozhenServer logo','© 2026 果真Server':'© 2026 GuozhenServer','关闭':'Close','移动端导航':'Mobile navigation',
+  '课程分类':'Course categories','更多':'More','AI 课程助手':'AI course assistant','打开课程助手':'Open course assistant','关闭菜单':'Close menu',
+  '服务条款':'Terms of Service','隐私政策':'Privacy Policy',
+  '真实公开课数据开放平台 · 课程内容及播放由原平台提供 ·':'Open Course Data Platform · Course content and playback are provided by the original platforms ·',
+  // 申请接入弹窗
+  '获取公开课索引 API，接入 116 门课程、42 万条字幕数据':'Access the open course catalog API with 116 courses and 420,000 caption segments',
+  '姓名 / 机构名称':'Name / Organization','联系邮箱':'Contact email','产品 / 平台名称':'Platform name','可选':'Optional',
+  '用途描述':'Intended use','简要描述你希望如何使用本 API，有助于加快审核':'Briefly describe how you plan to use this API to speed up review',
+  '我已阅读并同意':'I have read and agree to the ','，数据仅用于课程索引目的':', and the data will be used only for course indexing.',
+  '通常在 1–3 个工作日内邮件回复 · 免费套餐无需等待审核':'Usually reviewed by email within 1–3 business days · Free plans need no review',
+  '申请已提交':'Request submitted','我们将在 1–3 个工作日内审核并通过邮件回复。':'We will review your request and reply by email within 1–3 business days.',
+  '好的，知道了':'Got it'
 };
 let language = localStorage.getItem('guozhen-language') || 'zh';
 const tx = (zh, en) => language === 'en' ? (en || EN[zh] || zh) : zh;
@@ -63,10 +76,10 @@ function applyLanguage() {
     const translated = language === 'en' ? (EN[trimmed] || trimmed) : trimmed;
     node.nodeValue = original.replace(trimmed, translated);
   }
-  document.querySelectorAll('[placeholder],[aria-label],[title]').forEach(el => {
+  document.querySelectorAll('[placeholder],[aria-label],[title],[alt]').forEach(el => {
     if (!originalAttributes.has(el)) originalAttributes.set(el, {});
     const originals = originalAttributes.get(el);
-    for (const attr of ['placeholder','aria-label','title']) {
+    for (const attr of ['placeholder','aria-label','title','alt']) {
       if (!el.hasAttribute(attr)) continue;
       originals[attr] ??= el.getAttribute(attr);
       const original = originals[attr];
@@ -381,7 +394,7 @@ function renderSources() {
       ${p.logo ? `<img class="platform-logo-image" src="${p.logo}" alt="${esc(displayPlatform(p.name))} logo" loading="lazy">` : `<span class="platform-logo" style="background:${p.color}">${p.mark}</span>`}
       <span>
         <strong>${esc(displayPlatform(p.name))}</strong>
-        <small>${live ? tx('已接入','Connected') : src?.status === 'authorization_required' ? tx('待平台授权','Awaiting platform authorization') : (language === 'en' ? ({'B站公开课与大学课程':'Bilibili courses and university lectures','全球公开课与名校讲座':'Open courses and university lectures worldwide','高校精品在线课程':'University online courses','清华发起的慕课平台':'MOOC platform founded by Tsinghua'}[p.desc] || p.desc) : p.desc)}</small>
+        <small>${live ? tx('已接入','Connected') : src?.status === 'authorization_required' ? tx('待平台授权','Awaiting platform authorization') : (language === 'en' ? ({'B站公开课与大学课程':'Bilibili courses and university lectures','全球公开课与名校讲座':'Open courses and university lectures worldwide','名校课程与公开讲座':'Courses and public lectures from top universities','高校精品在线课程':'University online courses','清华发起的慕课平台':'MOOC platform founded by Tsinghua'}[p.desc] || p.desc) : p.desc)}</small>
       </span>
       <span class="platform-arrow">↗</span>
     </a>`;
@@ -909,7 +922,7 @@ function setMobileMenu(open) {
   if (!menuBtn || !mobileMenu) return;
   mobileMenu.hidden = !open;
   menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-  menuBtn.setAttribute('aria-label', open ? '关闭菜单' : '打开菜单');
+  menuBtn.setAttribute('aria-label', open ? tx('关闭菜单','Close menu') : tx('打开菜单','Open menu'));
 }
 
 if (menuBtn && mobileMenu) {

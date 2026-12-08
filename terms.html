@@ -18,54 +18,93 @@
       padding:16px 20px;font-size:13px;line-height:1.6;margin-bottom:28px}
     .legal-back{display:inline-block;margin-bottom:24px;font-size:14px;font-weight:500;color:#4262ff}
     .legal-back:hover{color:#2a41b6}
+    .lang-button{border:1px solid #c7cad5;background:white;border-radius:9999px;padding:9px 12px;font-size:12px}
   </style>
 </head>
-<body>
+<body data-legal-page="terms">
   <header class="topbar">
-    <a class="brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span></a>
-    <nav class="main-nav"><a href="/">发现课程</a><a href="/about">关于</a><a href="/privacy">隐私政策</a></nav>
-    <div class="top-actions"><a class="apply-open-btn" href="/">返回首页</a></div>
+    <a class="brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span data-i18n="brand">果真Server</span></a>
+    <nav class="main-nav"><a href="/" data-i18n="navDiscover">发现课程</a><a href="/about" data-i18n="navAbout">关于</a><a href="/privacy" data-i18n="navPrivacy">隐私政策</a></nav>
+    <div class="top-actions"><a class="apply-open-btn" href="/" data-i18n="navBack">返回首页</a><button class="lang-button" id="langBtn" type="button">EN</button></div>
   </header>
 
   <main class="legal-page">
-    <a class="legal-back" href="/">← 返回首页</a>
-    <h1>服务条款</h1>
-    <div class="meta">最后更新：2026-12-02 · 适用于 openeduserver.kamaday.me 及其 API / MCP / A2A 服务</div>
+    <a class="legal-back" href="/" data-i18n="back">← 返回首页</a>
 
-    <div class="legal-note">本文是项目自用的服务条款模板，正式对外运营前请由法务按实际主体、适用法律与商业模式复核。</div>
+    <div id="zhContent">
+      <h1>服务条款</h1>
+      <div class="meta">最后更新：2026-12-02 · 适用于 openeduserver.kamaday.me 及其 API / MCP / A2A 服务</div>
 
-    <h2>1. 服务性质</h2>
-    <p>果真Server 是公开课索引服务：我们只索引课程标题、平台、链接、分类与视频字幕片段，用于检索和跳转。课程视频、音频、讲义及其版权归原平台与原作者所有，本服务不托管、不分发课程内容。</p>
+      <div class="legal-note">本文是项目自用的服务条款模板，正式对外运营前请由法务按实际主体、适用法律与商业模式复核。</div>
 
-    <h2>2. 数据来源与版权</h2>
-    <ul>
-      <li>数据来自 B站公开课、YouTube、网易公开课等平台的公开信息，以及项目贡献者提交的 JSONL 数据。</li>
-      <li>字幕片段仅用于站内检索与时间戳定位；点击后跳转原平台观看。</li>
-      <li>如权利人认为索引内容侵犯其权益，可联系我们下架相关条目。</li>
-    </ul>
+      <h2>1. 服务性质</h2>
+      <p>果真Server 是公开课索引服务：我们只索引课程标题、平台、链接、分类与视频字幕片段，用于检索和跳转。课程视频、音频、讲义及其版权归原平台与原作者所有，本服务不托管、不分发课程内容。</p>
 
-    <h2>3. 账号与 API 使用</h2>
-    <ul>
-      <li>注册需提供有效邮箱；请妥善保管密码与 API Key，Key 泄露造成的用量由账号持有人承担。</li>
-      <li>个人免费额度默认 1,000 次/月，所有 API Key 共享；超出额度或 QPS 限制会返回 429。</li>
-      <li>禁止转售、批量转租 API 能力，禁止用于生成误导性内容、绕过平台版权保护或高频爬取原平台。</li>
-      <li>使用 MCP / A2A 调用时请自行承担下游模型产生的费用与合规责任。</li>
-    </ul>
+      <h2>2. 数据来源与版权</h2>
+      <ul>
+        <li>数据来自 B站公开课、YouTube、网易公开课等平台的公开信息，以及项目贡献者提交的 JSONL 数据。</li>
+        <li>字幕片段仅用于站内检索与时间戳定位；点击后跳转原平台观看。</li>
+        <li>如权利人认为索引内容侵犯其权益，可联系我们下架相关条目。</li>
+      </ul>
 
-    <h2>4. 免责声明</h2>
-    <p>索引数据可能滞后或存在分类错误，课程链接可能失效；我们不对课程质量、内容准确性或可用性作保证。因使用本服务产生的间接损失，我们在法律允许范围内不承担责任。</p>
+      <h2>3. 账号与 API 使用</h2>
+      <ul>
+        <li>注册需提供有效邮箱；请妥善保管密码与 API Key，Key 泄露造成的用量由账号持有人承担。</li>
+        <li>个人免费额度默认 1,000 次/月，所有 API Key 共享；超出额度或 QPS 限制会返回 429。</li>
+        <li>禁止转售、批量转租 API 能力，禁止用于生成误导性内容、绕过平台版权保护或高频爬取原平台。</li>
+        <li>使用 MCP / A2A 调用时请自行承担下游模型产生的费用与合规责任。</li>
+      </ul>
 
-    <h2>5. 变更与终止</h2>
-    <p>我们可能调整接口、额度或下线功能，重大变更会在站点公告。若账号违反本条款，我们可暂停或终止其 API 权限。</p>
+      <h2>4. 免责声明</h2>
+      <p>索引数据可能滞后或存在分类错误，课程链接可能失效；我们不对课程质量、内容准确性或可用性作保证。因使用本服务产生的间接损失，我们在法律允许范围内不承担责任。</p>
 
-    <h2>6. 联系方式</h2>
-    <p>条款与下架请求请联系：<a href="mailto:idvdpans0ul@163.com">idvdpans0ul@163.com</a>。</p>
+      <h2>5. 变更与终止</h2>
+      <p>我们可能调整接口、额度或下线功能，重大变更会在站点公告。若账号违反本条款，我们可暂停或终止其 API 权限。</p>
+
+      <h2>6. 联系方式</h2>
+      <p>条款与下架请求请联系：<a href="mailto:idvdpans0ul@163.com">idvdpans0ul@163.com</a>。</p>
+    </div>
+
+    <div id="enContent" hidden>
+      <h1>Terms of Service</h1>
+      <div class="meta">Last updated: 2026-12-02 · Applies to openeduserver.kamaday.me and its API / MCP / A2A services</div>
+
+      <div class="legal-note">This is the project's own terms-of-service template. Before operating publicly, please have legal counsel review it against the actual entity, applicable law, and business model.</div>
+
+      <h2>1. Nature of the service</h2>
+      <p>GuozhenServer is an open course index service: we index course titles, platforms, links, categories, and video caption segments for search and redirection. Course videos, audio, lecture notes, and their copyrights belong to the original platforms and authors. This service does not host or distribute course content.</p>
+
+      <h2>2. Data sources and copyright</h2>
+      <ul>
+        <li>Data comes from public information on platforms such as Bilibili Open Courses, YouTube, and NetEase Open Courses, as well as JSONL data submitted by project contributors.</li>
+        <li>Caption segments are used only for on-site search and timestamp navigation; clicking opens the original platform.</li>
+        <li>If a rights holder believes indexed content infringes their rights, they may contact us to remove the relevant entries.</li>
+      </ul>
+
+      <h2>3. Accounts and API usage</h2>
+      <ul>
+        <li>Registration requires a valid email address; keep your password and API key safe. Usage caused by a leaked key is borne by the account holder.</li>
+        <li>The individual free quota is 1,000 calls/month by default and is shared by all API keys; exceeding the quota or QPS limit returns 429.</li>
+        <li>Reselling or bulk subletting API access is prohibited, as is using it to generate misleading content, circumvent platform copyright protection, or scrape the original platforms at high frequency.</li>
+        <li>When using MCP / A2A, you are responsible for the costs and compliance obligations of any downstream models.</li>
+      </ul>
+
+      <h2>4. Disclaimer</h2>
+      <p>Indexed data may be outdated or misclassified, and course links may break; we make no guarantees about course quality, content accuracy, or availability. To the extent permitted by law, we are not liable for indirect losses arising from use of this service.</p>
+
+      <h2>5. Changes and termination</h2>
+      <p>We may adjust APIs, quotas, or discontinue features, and will announce major changes on the site. If an account violates these terms, we may suspend or terminate its API access.</p>
+
+      <h2>6. Contact</h2>
+      <p>For terms and takedown requests, contact: <a href="mailto:idvdpans0ul@163.com">idvdpans0ul@163.com</a>.</p>
+    </div>
   </main>
 
   <footer>
-    <a class="brand footer-brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span></a>
-    <span>真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
-    <span>© 2026 果真Server</span>
+    <a class="brand footer-brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span data-i18n="brand">果真Server</span></a>
+    <span data-i18n="footerDesc">真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
+    <span data-i18n="footerCopyright">© 2026 果真Server</span>
   </footer>
+  <script src="legal.js"></script>
 </body>
 </html>

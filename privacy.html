@@ -18,56 +18,95 @@
       padding:16px 20px;font-size:13px;line-height:1.6;margin-bottom:28px}
     .legal-back{display:inline-block;margin-bottom:24px;font-size:14px;font-weight:500;color:#4262ff}
     .legal-back:hover{color:#2a41b6}
+    .lang-button{border:1px solid #c7cad5;background:white;border-radius:9999px;padding:9px 12px;font-size:12px}
   </style>
 </head>
-<body>
+<body data-legal-page="privacy">
   <header class="topbar">
-    <a class="brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span></a>
-    <nav class="main-nav"><a href="/">发现课程</a><a href="/about">关于</a><a href="/privacy" class="active" aria-current="page">隐私政策</a></nav>
-    <div class="top-actions"><a class="apply-open-btn" href="/">返回首页</a></div>
+    <a class="brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span data-i18n="brand">果真Server</span></a>
+    <nav class="main-nav"><a href="/" data-i18n="navDiscover">发现课程</a><a href="/about" data-i18n="navAbout">关于</a><a href="/privacy" class="active" aria-current="page" data-i18n="navPrivacy">隐私政策</a></nav>
+    <div class="top-actions"><a class="apply-open-btn" href="/" data-i18n="navBack">返回首页</a><button class="lang-button" id="langBtn" type="button">EN</button></div>
   </header>
 
   <main class="legal-page">
-    <a class="legal-back" href="/">← 返回首页</a>
-    <h1>隐私政策</h1>
-    <div class="meta">最后更新：2026-12-02 · 适用于 openeduserver.kamaday.me 及其 API / MCP / A2A 服务</div>
+    <a class="legal-back" href="/" data-i18n="back">← 返回首页</a>
 
-    <div class="legal-note">本文是项目自用的隐私政策模板，正式对外运营前请由法务按实际主体、适用法律与商业模式复核。</div>
+    <div id="zhContent">
+      <h1>隐私政策</h1>
+      <div class="meta">最后更新：2026-12-02 · 适用于 openeduserver.kamaday.me 及其 API / MCP / A2A 服务</div>
 
-    <h2>1. 我们收集什么</h2>
-    <ul>
-      <li>账号信息：邮箱、昵称、密码哈希（PBKDF2-SHA256，不保存明文）。</li>
-      <li>API Key：只保存哈希与前缀，完整 Key 仅在创建时显示一次。</li>
-      <li>用量记录：调用时间、Key、接口或工具名；保留 180 天，用于额度与统计。</li>
-      <li>会话：HttpOnly Cookie（30 天），用于保持登录状态。</li>
-      <li>申请接入：姓名/机构、联系邮箱、平台与用途描述。</li>
-    </ul>
+      <div class="legal-note">本文是项目自用的隐私政策模板，正式对外运营前请由法务按实际主体、适用法律与商业模式复核。</div>
 
-    <h2>2. 我们不收集什么</h2>
-    <p>我们不记录你在原平台观看的课程、播放进度或收藏内容；收藏仅保存在你浏览器的 localStorage。</p>
+      <h2>1. 我们收集什么</h2>
+      <ul>
+        <li>账号信息：邮箱、昵称、密码哈希（PBKDF2-SHA256，不保存明文）。</li>
+        <li>API Key：只保存哈希与前缀，完整 Key 仅在创建时显示一次。</li>
+        <li>用量记录：调用时间、Key、接口或工具名；保留 180 天，用于额度与统计。</li>
+        <li>会话：HttpOnly Cookie（30 天），用于保持登录状态。</li>
+        <li>申请接入：姓名/机构、联系邮箱、平台与用途描述。</li>
+      </ul>
 
-    <h2>3. 用途与共享</h2>
-    <ul>
-      <li>提供登录、额度统计、申请审核与邮件通知。</li>
-      <li>课程问答会把你输入的问题与站内检索结果发送给 LLM 服务商（默认 OpenRouter）；请勿输入敏感个人信息。</li>
-      <li>除法律要求外，我们不向第三方出售或共享你的账号信息。</li>
-    </ul>
+      <h2>2. 我们不收集什么</h2>
+      <p>我们不记录你在原平台观看的课程、播放进度或收藏内容；收藏仅保存在你浏览器的 localStorage。</p>
 
-    <h2>4. 保留与删除</h2>
-    <p>账号与用量数据在账号存续期间保留；注销或删除请求可发邮件至 <a href="mailto:idvdpans0ul@163.com">idvdpans0ul@163.com</a>，我们会在 30 天内处理。</p>
+      <h2>3. 用途与共享</h2>
+      <ul>
+        <li>提供登录、额度统计、申请审核与邮件通知。</li>
+        <li>课程问答会把你输入的问题与站内检索结果发送给 LLM 服务商（默认 OpenRouter）；请勿输入敏感个人信息。</li>
+        <li>除法律要求外，我们不向第三方出售或共享你的账号信息。</li>
+      </ul>
 
-    <h2>5. 安全</h2>
-    <p>密码与 API Key 均以哈希形式存储，会话 Cookie 设置为 HttpOnly + SameSite=Strict。请勿在公共设备保存登录状态。</p>
+      <h2>4. 保留与删除</h2>
+      <p>账号与用量数据在账号存续期间保留；注销或删除请求可发邮件至 <a href="mailto:idvdpans0ul@163.com">idvdpans0ul@163.com</a>，我们会在 30 天内处理。</p>
 
-    <h2>6. 变更</h2>
-    <p>隐私政策更新后会在本页更新日期；继续使用服务视为接受更新后的政策。</p>
+      <h2>5. 安全</h2>
+      <p>密码与 API Key 均以哈希形式存储，会话 Cookie 设置为 HttpOnly + SameSite=Strict。请勿在公共设备保存登录状态。</p>
 
+      <h2>6. 变更</h2>
+      <p>隐私政策更新后会在本页更新日期；继续使用服务视为接受更新后的政策。</p>
+    </div>
+
+    <div id="enContent" hidden>
+      <h1>Privacy Policy</h1>
+      <div class="meta">Last updated: 2026-12-02 · Applies to openeduserver.kamaday.me and its API / MCP / A2A services</div>
+
+      <div class="legal-note">This is the project's own privacy-policy template. Before operating publicly, please have legal counsel review it against the actual entity, applicable law, and business model.</div>
+
+      <h2>1. What we collect</h2>
+      <ul>
+        <li>Account info: email, display name, and password hash (PBKDF2-SHA256; no plaintext is stored).</li>
+        <li>API keys: only the hash and prefix are stored; the full key is shown once at creation.</li>
+        <li>Usage records: call time, key, and endpoint or tool name; retained for 180 days for quotas and statistics.</li>
+        <li>Sessions: an HttpOnly cookie (30 days) used to keep you signed in.</li>
+        <li>Access requests: name/organization, contact email, platform, and intended use.</li>
+      </ul>
+
+      <h2>2. What we do not collect</h2>
+      <p>We do not record the courses you watch on the original platforms, your playback progress, or your saved items; saved courses are stored only in your browser's localStorage.</p>
+
+      <h2>3. How we use and share it</h2>
+      <ul>
+        <li>To provide sign-in, quota accounting, application review, and email notifications.</li>
+        <li>Course Q&amp;A sends your question and on-site search results to an LLM provider (OpenRouter by default); do not enter sensitive personal information.</li>
+        <li>We do not sell or share your account information with third parties except as required by law.</li>
+      </ul>
+
+      <h2>4. Retention and deletion</h2>
+      <p>Account and usage data are retained while the account exists; send deletion requests to <a href="mailto:idvdpans0ul@163.com">idvdpans0ul@163.com</a> and we will process them within 30 days.</p>
+
+      <h2>5. Security</h2>
+      <p>Passwords and API keys are stored as hashes, and the session cookie is set to HttpOnly + SameSite=Strict. Do not stay signed in on shared devices.</p>
+
+      <h2>6. Changes</h2>
+      <p>When this policy changes, the date on this page is updated; continued use of the service constitutes acceptance of the updated policy.</p>
+    </div>
   </main>
 
   <footer>
-    <a class="brand footer-brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span></a>
-    <span>真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
-    <span>© 2026 果真Server</span>
+    <a class="brand footer-brand" href="/"><img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span data-i18n="brand">果真Server</span></a>
+    <span data-i18n="footerDesc">真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
+    <span data-i18n="footerCopyright">© 2026 果真Server</span>
   </footer>
+  <script src="legal.js"></script>
 </body>
 </html>

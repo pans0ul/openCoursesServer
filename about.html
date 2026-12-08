@@ -282,7 +282,7 @@
       <span id="footerBrand">果真Server</span>
     </a>
     <span id="footerDesc" style="font-size:13px">真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
-    <span style="font-size:13px">© 2026 果真Server</span>
+    <span id="footerCopyright" style="font-size:13px">© 2026 果真Server</span>
   </footer>
 
   <script>
@@ -316,6 +316,13 @@
       document.getElementById('footerDesc').textContent = isEn
         ? 'Open Course Data Platform · Course content and playback are provided by the original platforms'
         : '真实公开课数据开放平台 · 课程内容及播放由原平台提供';
+      document.getElementById('footerCopyright').textContent = isEn ? '© 2026 GuozhenServer' : '© 2026 果真Server';
+      document.querySelectorAll('.brand').forEach(el => el.setAttribute('aria-label', isEn ? 'GuozhenServer home' : '果真首页'));
+      document.querySelectorAll('img').forEach(el => {
+        if (el.alt === '果真Server logo' || el.alt === 'GuozhenServer logo') {
+          el.alt = isEn ? 'GuozhenServer logo' : '果真Server logo';
+        }
+      });
       const fav = document.getElementById('faviconLink');
       if (fav) fav.href = isEn ? '/logos/favicon-en.svg?v=20261129' : '/logos/favicon-zh.svg?v=20261129';
     }

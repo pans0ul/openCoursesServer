@@ -49,9 +49,9 @@ class StaticWhitelistTests(unittest.TestCase):
                 self.assertEqual(self.status(path), 404)
 
     def test_public_pages_and_assets_are_served(self):
-        for path in ("/", "/index.html", "/app.js", "/styles.css", "/account",
-                     "/about", "/terms", "/privacy", "/robots.txt", "/sitemap.xml",
-                     "/logos/guozhen.svg"):
+        for path in ("/", "/index.html", "/app.js", "/account.js", "/legal.js",
+                     "/styles.css", "/account", "/about", "/terms", "/privacy",
+                     "/robots.txt", "/sitemap.xml", "/logos/guozhen.svg"):
             with self.subTest(path=path):
                 self.assertEqual(self.status(path), 200)
 

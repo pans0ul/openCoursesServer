@@ -24,6 +24,8 @@ const state = {
 // ── 中英切换 ────────────────────────────────────────────────────────────
 let language = localStorage.getItem('guozhen-language') === 'en' ? 'en' : 'zh';
 const ACCOUNT_EN = {
+  '果真Server': 'GuozhenServer', '© 2026 果真Server': '© 2026 GuozhenServer',
+  '果真Server logo': 'GuozhenServer logo', '果真首页': 'GuozhenServer home', '主导航': 'Main navigation',
   '发现课程': 'Discover courses', '字幕搜索': 'Caption search', '课程平台': 'Platforms',
   '关于': 'About', '返回首页': 'Back to home', '退出登录': 'Sign out',
   '服务条款': 'Terms', '隐私政策': 'Privacy',
@@ -135,6 +137,8 @@ const ACCOUNT_EN = {
     'Invalid tool arguments; add clearer conditions and retry',
   '查看「申请接入」提交记录并通过 / 驳回。配置了 SMTP 时会同步发邮件通知申请人。':
     'Review access requests and approve or reject them. Applicants are emailed when SMTP is configured.',
+  '查看「申请接入」提交记录并通过 / 驳回。配置了邮件服务时会同步发通知邮件给申请人。':
+    'Review access requests and approve or reject them. Applicants are emailed when mail service is configured.',
   '刷新': 'Refresh', '待审核': 'Pending', '已通过': 'Approved', '已驳回': 'Rejected',
   '编号': 'ID', '申请人': 'Applicant', '类型 / 套餐': 'Type / plan', '用途': 'Purpose',
   '状态': 'Status', '提交时间': 'Submitted', '暂无申请记录。': 'No applications yet.',
@@ -196,10 +200,10 @@ function applyI18n(root = document) {
     const translated = language === 'en' ? (ACCOUNT_EN[trimmed] || trimmed) : trimmed;
     node.nodeValue = original.replace(trimmed, translated);
   }
-  root.querySelectorAll('[placeholder],[title],[aria-label]').forEach(el => {
+  root.querySelectorAll('[placeholder],[title],[aria-label],[alt]').forEach(el => {
     if (!originalAttrs.has(el)) originalAttrs.set(el, {});
     const cache = originalAttrs.get(el);
-    for (const attr of ['placeholder', 'title', 'aria-label']) {
+    for (const attr of ['placeholder', 'title', 'aria-label', 'alt']) {
       if (!el.hasAttribute(attr)) continue;
       cache[attr] ??= el.getAttribute(attr);
       const original = cache[attr];
