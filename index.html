@@ -343,17 +343,40 @@
       </div>
     </section>
 
-    <section class="platform-section" id="sources">
-      <div class="platform-title">
+    <section class="api-card" id="api">
+      <div class="api-card-head">
         <div>
-          <div class="section-kicker">LEARN FROM THE ORIGINAL <span>·</span> 合作平台</div>
-          <h2>好内容，来自好平台。</h2>
+          <div class="section-kicker">OPEN API <span>·</span> MCP <span>·</span> A2A</div>
+          <h2>一次接入，三种开放形式</h2>
+          <p>同一套账号、额度与字段规范，按你的工程习惯任选或混用。</p>
         </div>
-        <span>我们负责发现，你在原站学习。↗</span>
+        <button class="api-apply-btn" id="apiApplyBtn" type="button">申请接入</button>
       </div>
-      <div class="platform-list" id="platformList"></div>
+      <div class="api-form-grid">
+        <article class="api-form">
+          <span class="api-badge"><i></i>API</span>
+          <h3>服务端标准集成</h3>
+          <p>已有后端服务时最直接的方式，返回结构化 JSON，字段可按需指定。</p>
+          <small>适合 自建服务端 · 网页与小程序</small>
+        </article>
+        <article class="api-form">
+          <span class="api-badge"><i></i>MCP</span>
+          <h3>大模型与 Agent 直挂</h3>
+          <p>挂载为 MCP Server，模型直接把全部能力当工具调用，无需自行封装。</p>
+          <small>适合 大模型应用 · Agent 框架</small>
+        </article>
+        <article class="api-form">
+          <span class="api-badge"><i></i>A2A</span>
+          <h3>智能体之间互调</h3>
+          <p>封装为标准 Skill，供智能体之间按任务直接调用。</p>
+          <small>适合 多智能体系统 · 系统级助手</small>
+        </article>
+      </div>
     </section>
 
+    <section class="platform-section" id="sources">
+      <div class="platform-list" id="platformList"></div>
+    </section>
 
     <section class="bottom-cta">
       <div class="cta-orb"></div>

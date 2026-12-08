@@ -58,7 +58,19 @@ const EN = {
   '我已阅读并同意':'I have read and agree to the ','，数据仅用于课程索引目的':', and the data will be used only for course indexing.',
   '通常在 1–3 个工作日内邮件回复 · 免费套餐无需等待审核':'Usually reviewed by email within 1–3 business days · Free plans need no review',
   '申请已提交':'Request submitted','我们将在 1–3 个工作日内审核并通过邮件回复。':'We will review your request and reply by email within 1–3 business days.',
-  '好的，知道了':'Got it'
+  '好的，知道了':'Got it',
+  // 首页 API 接入卡片
+  '一次接入，三种开放形式':'One integration, three open formats',
+  '同一套账号、额度与字段规范，按你的工程习惯任选或混用。':'One account, quota, and field schema — choose the format that fits your stack, or mix them.',
+  '服务端标准集成':'Standard server-side integration',
+  '已有后端服务时最直接的方式，返回结构化 JSON，字段可按需指定。':'The most direct option if you already run a backend: return structured JSON with the fields you need.',
+  '适合 自建服务端 · 网页与小程序':'Best for custom backends · web and mini apps',
+  '大模型与 Agent 直挂':'Plug into LLMs and agents',
+  '挂载为 MCP Server，模型直接把全部能力当工具调用，无需自行封装。':'Mount it as an MCP server so models can call every capability as a tool without custom wrappers.',
+  '适合 大模型应用 · Agent 框架':'Best for LLM apps · agent frameworks',
+  '智能体之间互调':'Agent-to-agent calls',
+  '封装为标准 Skill，供智能体之间按任务直接调用。':'Expose it as a standard skill so agents can call it directly per task.',
+  '适合 多智能体系统 · 系统级助手':'Best for multi-agent systems · system assistants'
 };
 let language = localStorage.getItem('guozhen-language') || 'zh';
 const tx = (zh, en) => language === 'en' ? (en || EN[zh] || zh) : zh;
@@ -455,10 +467,13 @@ function closeApplyModal() {
   document.querySelector('#applyModal').classList.add('hidden');
 }
 
-document.querySelector('#applyBtn').addEventListener('click', () => {
+function openApplyModal() {
   document.querySelector('#applyModal').classList.remove('hidden');
   resetApplyModal();
-});
+}
+
+document.querySelector('#applyBtn').addEventListener('click', openApplyModal);
+document.querySelector('#apiApplyBtn').addEventListener('click', openApplyModal);
 document.querySelector('#applyClose').addEventListener('click', closeApplyModal);
 document.querySelector('#applySuccessClose').addEventListener('click', closeApplyModal);
 document.querySelector('#applyModal').addEventListener('click', e => {
