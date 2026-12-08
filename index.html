@@ -63,6 +63,27 @@
       box-shadow:0 4px 12px rgba(5,0,56,.06);z-index:999;display:flex;align-items:center;justify-content:center;transition:transform .15s}
     #agentBtn:hover{transform:scale(1.06)}
     #agentBtn.hidden{display:none}
+
+    /* ── 移动端下拉菜单 ── */
+    .menu-button{position:relative;z-index:1;align-items:center;justify-content:center;color:#1c1c1e}
+    .menu-button svg{display:block}
+    .menu-button .menu-close-icon{display:none}
+    .menu-button[aria-expanded="true"] .menu-open-icon{display:none}
+    .menu-button[aria-expanded="true"] .menu-close-icon{display:block}
+    .mobile-menu{display:none}
+    @media(max-width:620px){
+      .menu-button{display:inline-flex;width:40px;height:40px;border-radius:9999px;padding:0}
+      .menu-button:hover,.menu-button[aria-expanded="true"]{background:#f7f8fa}
+      .mobile-menu:not([hidden]){display:block;position:absolute;top:100%;left:0;right:0;z-index:20;
+        background:#fff;border-top:1px solid #e0e2e8;box-shadow:0 16px 32px rgba(5,0,56,.10);
+        padding:6px 16px 14px}
+      .mobile-menu a{display:flex;align-items:center;min-height:48px;padding:0 4px;font-size:15px;
+        color:#1c1c1e;border-bottom:1px solid #f1f2f5;text-decoration:none}
+      .mobile-menu a:last-of-type{border-bottom:0}
+      .mobile-menu-cta{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;
+        margin-top:10px;border:0;border-radius:9999px;background:#1c1c1e;color:#fff;font-size:14px;font-weight:600}
+      .mobile-menu-cta:hover{background:#2c2c34}
+    }
     @media(max-width:620px){
       #agentPanel{left:16px;right:16px;bottom:84px;width:auto;max-height:min(60vh,520px)}
       #agentBtn{right:16px;bottom:16px}
@@ -191,24 +212,34 @@
       <button class="apply-open-btn" id="applyBtn">申请接入</button>
       <a class="login-button" id="loginBtn" href="/account">登录 / 注册</a>
       <button class="lang-button" id="langBtn" type="button">EN</button>
-      <button class="menu-button" id="menuBtn" aria-label="打开菜单">☰</button>
+      <button class="menu-button" id="menuBtn" type="button" aria-label="打开菜单" aria-expanded="false" aria-controls="mobileMenu">
+        <svg class="menu-open-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <svg class="menu-close-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
     </div>
+    <nav class="mobile-menu" id="mobileMenu" aria-label="移动端导航" hidden>
+      <a href="#discover">发现课程</a>
+      <a href="#how">字幕搜索</a>
+      <a href="#sources">课程平台</a>
+      <a href="/about">关于</a>
+      <button class="mobile-menu-cta" id="mobileApplyBtn" type="button">申请接入</button>
+    </nav>
   </header>
 
   <main id="top">
     <section class="hero" id="discover">
       <div class="hero-copy">
-        <div class="eyebrow"><span class="eyebrow-spark">✳</span> OPEN LEARNING INDEX</div>
+        <div class="eyebrow"><span class="eyebrow-spark"><svg class="icon icon-spark" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg></span> OPEN LEARNING INDEX</div>
         <h1>好课不必到处找<span class="hero-highlight">，</span><br>一搜就能学。</h1>
       <p class="hero-subtitle">真实公开课数据开放平台</p>
       </div>
       <div class="search-wrap">
         <div class="search-mode" role="tablist" aria-label="搜索方式">
-          <button type="button" class="search-mode-btn active" data-mode="search" role="tab" aria-selected="true">⌕ 搜索课程</button>
-          <button type="button" class="search-mode-btn" data-mode="agent" role="tab" aria-selected="false">✳ 问 Agent</button>
+          <button type="button" class="search-mode-btn active" data-mode="search" role="tab" aria-selected="true"><svg class="icon icon-search" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4.5 4.5"/></svg><span>搜索课程</span></button>
+          <button type="button" class="search-mode-btn" data-mode="agent" role="tab" aria-selected="false"><svg class="icon icon-spark" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg><span>问 Agent</span></button>
         </div>
         <form id="searchForm" class="search-box">
-          <span class="search-icon">⌕</span>
+          <span class="search-icon"><svg class="icon icon-search" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4.5 4.5"/></svg></span>
           <input id="searchInput" autocomplete="off" placeholder="搜索课程或字幕：线性代数、机器学习、梯度下降…" aria-label="搜索课程或字幕"/>
           <kbd>⌘ K</kbd>
           <button type="submit" class="search-submit" id="searchSubmit">搜索 <span>→</span></button>
@@ -227,8 +258,8 @@
         <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
         <div class="art-sun"></div>
         <div class="art-card card-back"></div>
-        <div class="art-card card-front"><span class="play">▶</span><span class="art-lines"></span></div>
-        <span class="art-star star-a">✳</span><span class="art-star star-b">✦</span>
+        <div class="art-card card-front"><span class="play"><svg class="icon icon-play" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5.4v13.2L19 12z" fill="currentColor" stroke="none"/></svg></span><span class="art-lines"></span></div>
+        <span class="art-star star-a"><svg class="icon icon-spark" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg></span><span class="art-star star-b"><svg class="icon icon-sparkle" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" fill="currentColor" stroke="none"/></svg></span>
         <span class="art-note">把好奇<br>变成知识</span>
       </div>
     </section>
@@ -266,7 +297,7 @@
             <button data-view="最新">最新</button>
             <button data-view="字幕命中">字幕命中</button>
           </div>
-          <button class="filter-button" id="filterBtn">☷ <span>筛选</span></button>
+          <button class="filter-button" id="filterBtn"><svg class="icon icon-filter" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg><span>筛选</span></button>
         </div>
       </div>
       <div id="agentAnswer" class="agent-answer" hidden></div>
@@ -275,7 +306,7 @@
       <div id="subtitleHits" hidden></div>
       <div class="course-grid" id="courseGrid"></div>
       <div class="empty-state" id="emptyState" hidden>
-        <div>⌕</div>
+        <div><svg class="icon icon-search" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4.5 4.5"/></svg></div>
         <h3>还没有找到相关课程</h3>
         <p>换个关键词试试，或查看全部公开课。</p>
         <button id="clearSearch">查看全部课程 →</button>
@@ -298,7 +329,7 @@
         </div>
         <div class="demo-video">
           <div class="video-glow"></div>
-          <div class="video-play">⌕</div>
+          <div class="video-play"><svg class="icon icon-search" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4.5 4.5"/></svg></div>
           <span class="video-caption">已收录 <strong id="subtitleCount">0</strong> 条字幕，点击时间戳跳转</span>
           <div class="video-progress"><span></span></div>
         </div>
@@ -407,7 +438,7 @@
 
       <!-- 成功状态 -->
       <div class="apply-success hidden" id="applySuccess">
-        <div class="apply-success-icon">✓</div>
+        <div class="apply-success-icon"><svg class="icon icon-check" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
         <h3>申请已提交</h3>
         <p id="applySuccessMsg">我们将在 1–3 个工作日内审核并通过邮件回复。</p>
         <div class="apply-success-meta" id="applySuccessMeta"></div>

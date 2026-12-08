@@ -3,11 +3,32 @@
 // ── 平台配置 ──────────────────────────────────────────────────────────────
 const PLATFORMS = [
   {name:'B站公开课',  short:'Bilibili',mark:'B', color:'#fb7299', logo:'/logos/Bilibili-cover.jpg', url:'https://www.bilibili.com/',    desc:'B站公开课与大学课程'},
-  {name:'YouTube',    short:'YouTube',mark:'▶', color:'#ff0000', logo:'/logos/youtube-logo-black-background-c0ox70fh7xg5rvli.jpg', url:'https://www.youtube.com/',     desc:'全球公开课与名校讲座'},
+  {name:'YouTube',    short:'YouTube',mark:'Y', color:'#ff0000', logo:'/logos/youtube-logo-black-background-c0ox70fh7xg5rvli.jpg', url:'https://www.youtube.com/',     desc:'全球公开课与名校讲座'},
   {name:'网易公开课', short:'网易公开课',mark:'网',color:'#d9252b',logo:'/logos/netease-open-courses.png',url:'https://open.163.com/',desc:'名校课程与公开讲座'},
   {name:'中国大学MOOC',short:'中国大学MOOC',mark:'大',color:'#e85b51', url:'https://www.icourse163.org/',  desc:'高校精品在线课程'},
   {name:'学堂在线',   short:'学堂',   mark:'堂',color:'#42a17c', url:'https://www.xuetangx.com/',    desc:'清华发起的慕课平台'},
 ];
+
+// 统一图标：两端使用同一套内联 SVG，避免系统字体把字符渲染成不同样式。
+const ICONS = {
+  search:      '<circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4.5 4.5"/>',
+  spark:       '<path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/>',
+  play:        '<path d="M8 5.4v13.2L19 12z" fill="currentColor" stroke="none"/>',
+  heart:       '<path d="M20.8 5.6a5.2 5.2 0 0 0-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 1 0-7.4 7.4L12 21l8.8-8a5.2 5.2 0 0 0 0-7.4z"/>',
+  heartFilled: '<path d="M20.8 5.6a5.2 5.2 0 0 0-7.4 0L12 7l-1.4-1.4a5.2 5.2 0 1 0-7.4 7.4L12 21l8.8-8a5.2 5.2 0 0 0 0-7.4z" fill="currentColor" stroke="none"/>',
+  star:        '<path d="M12 2.8l2.85 5.78 6.38.93-4.62 4.5 1.09 6.35L12 17.36l-5.7 3 1.09-6.35-4.62-4.5 6.38-.93z" fill="currentColor" stroke="none"/>',
+  check:       '<path d="M20 6 9 17l-5-5"/>',
+  filter:      '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>',
+  doc:         '<path d="M7 3h7l4 4v14H7z"/><path d="M10 12h5M10 16h5"/>',
+  sparkle:     '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z" fill="currentColor" stroke="none"/>',
+  arrow:       '<path d="M5 12h14M13 6l6 6-6 6"/>',
+};
+
+function icon(name, cls = '') {
+  const body = ICONS[name];
+  if (!body) return '';
+  return `<svg class="icon icon-${name}${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+}
 
 const EN = {
   '果真首页':'GuozhenServer home','主导航':'Main navigation','发现课程':'Discover courses','字幕搜索':'Subtitle search','课程平台':'Course platforms','关于':'About',
@@ -24,7 +45,7 @@ const EN = {
   '登录后管理 API key、查看使用量和收藏课程。':'Manage API keys, usage, and saved courses after signing in.','昵称':'Display name','邮箱':'Email','密码（至少 8 位）':'Password (at least 8 characters)','退出登录':'Sign out','本月 API 使用量':'API usage this month','创建 API key':'Create API key','API keys':'API keys',
   '来源平台公开课程':'Public course from source platform','字幕尚未接入':'Captions not available','字幕命中：':'Caption match:','条字幕命中':'caption matches','字幕命中见上方。':'Caption matches are shown above.','点击跳转原平台':'Click to open the original platform','没有找到相关课程':'No related courses found','暂无课程':'No courses yet','换个关键词试试。':'Try a different keyword.','先运行同步命令获取课程。':'Run the catalog sync to add courses.','字幕命中：':'Caption matches','选择上方分类即可筛选课程':'Choose a subject above to filter courses','运行同步命令后会自动更新课程列表':'The course list updates after syncing the catalog','正在查询课程索引…':'Searching the course catalog…','索引服务暂不可用':'Catalog service is unavailable','课程索引服务未连接':'Course catalog is not connected','请先运行 python3 scripts/ingest_bilibili.py 同步课程，再启动 python3 scripts/server.py。':'Sync courses, then start the server.',
   '登录':'Sign in','收藏':'Save course','前往课程':'Open course','已接入':'Connected','待平台授权':'Awaiting platform authorization','来源平台':'Source platform','申请接入果真':'Request API access','接入公开课索引，获取 API 访问权限':'Access the open course catalog API','个人开发者':'Individual','企业 / 机构':'Company / Institution','姓名 / 机构名称 *':'Name / Organization *','联系邮箱 *':'Contact email *','平台名称（如有）':'Platform name (optional)','你的名字或机构名':'Your name or organization','你的平台或产品名称':'Your platform or product name','平台或机构名称':'Your platform or organization','简要描述你希望如何使用本 API':'Briefly describe how you plan to use this API','API 接入端点（如有）':'API endpoint (optional)','用途描述':'Intended use','选择套餐':'Choose a plan','提交申请':'Submit request','申请已提交！':'Request submitted!','我们将在 1-3 个工作日内审核并通过邮件回复。':'We will review your request and reply by email within 1–3 business days.','申请编号':'Request ID','姓名和邮箱为必填项':'Name and email are required','提交失败':'Submission failed','网络错误，请稍后重试':'Network error. Please try again.','网络错误，请稍后重试。':'Network error. Please try again.','正在思考…':'Thinking…','果真助手':'Guozhen Assistant','你好！我是果真 AI 助手，可以帮你推荐课程、解答学习问题。试试问我：「推荐入门机器学习的课程」':'Hi! I’m the Guozhen assistant. Ask me to recommend courses or help with your studies.','发送':'Send','问我任何关于公开课的问题…':'Ask me anything about open courses…','打开菜单':'Open menu','搜索课程或字幕：线性代数、机器学习、梯度下降…':'Search courses or captions: linear algebra, machine learning…','关键方程 ax=λx，x 是特征向量':'The key equation is ax=λx, where x is an eigenvector','首先要找到特征值，找到特征向量':'First find the eigenvalues and eigenvectors','真实公开课数据开放平台 · 课程内容及播放由原平台提供':'Open Course Data Platform · Course content and playback are provided by the original platforms','，':',',
-  '搜索方式':'Search mode','⌕ 搜索课程':'⌕ Search courses','✳ 问 Agent':'✳ Ask Agent','提问':'Ask','问我任何关于公开课的问题：推荐入门机器学习的课程…':'Ask anything about open courses, e.g. “recommend a beginner machine learning course”','Agent 回答会引用站内课程与字幕':'Answers cite courses and captions from this site','Agent 回答':'Agent answer','问题：':'Question: ','相关课程':'Related courses','字幕里的相关内容':'Relevant captions','回答基于站内课程索引与字幕生成，内容仅供参考。':'Answers are generated from this site’s course index and captions, for reference only.','改用搜索查看课程 →':'Browse matching courses →','正在检索站内课程…':'Searching this site’s courses…','Agent 服务暂不可用':'Agent service is unavailable'
+  '搜索方式':'Search mode','搜索课程':'Search courses','问 Agent':'Ask Agent','提问':'Ask','问我任何关于公开课的问题：推荐入门机器学习的课程…':'Ask anything about open courses, e.g. “recommend a beginner machine learning course”','Agent 回答会引用站内课程与字幕':'Answers cite courses and captions from this site','Agent 回答':'Agent answer','问题：':'Question: ','相关课程':'Related courses','字幕里的相关内容':'Relevant captions','回答基于站内课程索引与字幕生成，内容仅供参考。':'Answers are generated from this site’s course index and captions, for reference only.','改用搜索查看课程 →':'Browse matching courses →','正在检索站内课程…':'Searching this site’s courses…','Agent 服务暂不可用':'Agent service is unavailable'
 };
 let language = localStorage.getItem('guozhen-language') || 'zh';
 const tx = (zh, en) => language === 'en' ? (en || EN[zh] || zh) : zh;
@@ -95,7 +116,7 @@ function ratingMeta(course) {
   if (!Number.isFinite(score) || !Number.isFinite(scale) || scale <= 0) return '';
   const count = Number(course.rating_count || 0);
   const details = [course.rating_source, course.rating_checked_at ? `${tx('核查于','Checked on')} ${course.rating_checked_at.slice(0, 10)}` : ''].filter(Boolean).join(' · ');
-  return `<p class="rating-meta"${details ? ` title="${esc(details)}"` : ''}>★ ${score.toFixed(1)} / ${scale}${count > 0 ? ` · ${count.toLocaleString()} ${tx('条评价','ratings')}` : ''}${course.rating_source ? ` · ${esc(tx(course.rating_source, 'User ratings'))}` : ''}</p>`;
+  return `<p class="rating-meta"${details ? ` title="${esc(details)}"` : ''}>${icon('star')} ${score.toFixed(1)} / ${scale}${count > 0 ? ` · ${count.toLocaleString()} ${tx('条评价','ratings')}` : ''}${course.rating_source ? ` · ${esc(tx(course.rating_source, 'User ratings'))}` : ''}</p>`;
 }
 
 function ratingControls(course) {
@@ -106,7 +127,7 @@ function ratingControls(course) {
   const stars = [1, 2, 3, 4, 5].map(value =>
     `<button class="rate-star${value <= mine ? ' on' : ''}" type="button"
        data-rate="${value}" data-course="${esc(course.id)}"
-       aria-label="${tx('评','Rate')} ${value} ${tx('星','stars')}" title="${value} ★">★</button>`).join('');
+       aria-label="${tx('评','Rate')} ${value} ${tx('星','stars')}" title="${value} / 5">${icon('star')}</button>`).join('');
   return `<div class="rate-row"><span>${tx('我的评分','My rating')}</span>${stars}</div>`;
 }
 
@@ -197,8 +218,8 @@ function renderSubtitleHits(hits) {
         return `<div class="sub-hit">
           ${h.cover_url ? `<img src="${esc(h.cover_url)}" class="sub-cover" loading="lazy" onerror="this.style.display='none'">` : ''}
           <a class="sub-ts" href="${esc(link)}" target="_blank" rel="noopener"
-             onclick="toast('${can ? (language === 'en' ? '▶ Jump to ' : '▶ 跳转到 ')+h.time : (language === 'en' ? 'Go to ' : '请手动定位到 ')+h.time}')">
-            ▶ ${esc(h.time)}
+             onclick="toast('${can ? (language === 'en' ? 'Jump to ' : '跳转到 ')+h.time : (language === 'en' ? 'Go to ' : '请手动定位到 ')+h.time}')">
+            ${icon('play')} ${esc(h.time)}
           </a>
           <div class="sub-body">
             <p class="sub-text">${esc(h.text)}</p>
@@ -267,7 +288,7 @@ function render() {
       <a href="${esc(c.url)}" target="_blank" rel="noopener" aria-label="${language === 'en' ? 'Open ' : '前往'}${esc(displayPlatform(c.platform))}: ${esc(c.title)}">
         <div class="course-cover">
           ${coverHtml(c)}
-          <span class="cover-play">▶</span>
+          <span class="cover-play">${icon('play')}</span>
         </div>
       </a>
       <div class="course-body">
@@ -285,13 +306,13 @@ function render() {
         ${courseMetrics(c)}
         ${hit ? `<p class="teacher subtitle-excerpt">${tx('字幕命中：','Caption match: ')}${esc(hit[1])}${hit[2] === 'asr' ? ` <span class="transcript-badge" title="${esc(hit[3] || '')}">${tx('AI 转写','AI transcript')}</span>` : ''}</p>` : ''}
         <div class="card-bottom">
-          <span class="subtitle-count"><span>▤</span>${Number(c.subtitle_segment_count||0) > 0 ? `${Number(c.subtitle_segment_count).toLocaleString()} ${tx('条字幕','captions')}${Number(c.asr_segment_count||0) > 0 ? ` · ${Number(c.asr_segment_count).toLocaleString()} ${tx('条 AI 转写','AI transcripts')}` : ''}` : tx('尚无已收录字幕','No captions indexed yet')}</span>
+          <span class="subtitle-count"><span>${icon('doc')}</span>${Number(c.subtitle_segment_count||0) > 0 ? `${Number(c.subtitle_segment_count).toLocaleString()} ${tx('条字幕','captions')}${Number(c.asr_segment_count||0) > 0 ? ` · ${Number(c.asr_segment_count).toLocaleString()} ${tx('条 AI 转写','AI transcripts')}` : ''}` : tx('尚无已收录字幕','No captions indexed yet')}</span>
           <div class="card-actions">
             ${hit ? `<button class="timestamp-button"
               data-url="${esc(c.url)}" data-platform="${esc(c.platform)}"
-              data-time="${esc(hit[0])}" data-seconds="${secs}">▶ ${esc(hit[0])}</button>` : ''}
-            <button class="save-button" data-save="${esc(c.title)}" aria-label="${tx('收藏','Save course')}">
-              ${saved.has(c.title) ? '♥' : '♡'}
+              data-time="${esc(hit[0])}" data-seconds="${secs}">${icon('play')} ${esc(hit[0])}</button>` : ''}
+            <button class="save-button${saved.has(c.title) ? ' saved' : ''}" data-save="${esc(c.title)}" aria-label="${tx('收藏','Save course')}">
+              ${icon(saved.has(c.title) ? 'heartFilled' : 'heart')}
             </button>
           </div>
         </div>
@@ -340,7 +361,7 @@ function render() {
   grid.querySelectorAll('.timestamp-button').forEach(b => b.addEventListener('click', () => {
     const {time, seconds, platform, url} = b.dataset;
     const link = buildTimestampUrl(url, platform, Number(seconds));
-    toast(supportsDeeplink(platform) ? (language === 'en' ? `▶ Jump to ${time}` : `▶ 跳转到 ${time}`) : (language === 'en' ? `Go to ${time} manually` : `请手动定位到 ${time}`));
+    toast(supportsDeeplink(platform) ? (language === 'en' ? `Jump to ${time}` : `跳转到 ${time}`) : (language === 'en' ? `Go to ${time} manually` : `请手动定位到 ${time}`));
     window.open(link, '_blank', 'noopener');
   }));
   grid.querySelectorAll('.save-button').forEach(b => b.addEventListener('click', () => {
@@ -590,13 +611,13 @@ const SEARCH_MODE_COPY = {
     placeholder: '搜索课程或字幕：线性代数、机器学习、梯度下降…',
     submit: '搜索',
     hint: '搜课程，也搜视频字幕',
-    arrow: '→',
+    icon: 'arrow',
   },
   agent: {
     placeholder: '问我任何关于公开课的问题：推荐入门机器学习的课程…',
     submit: '提问',
     hint: 'Agent 回答会引用站内课程与字幕',
-    arrow: '✳',
+    icon: 'spark',
   },
 };
 let lastAgentAnswer = null, lastAgentQuestion = '';
@@ -613,7 +634,7 @@ function setSearchMode(mode) {
   const copy = SEARCH_MODE_COPY[searchMode];
   searchInputEl.placeholder = tx(copy.placeholder);
   searchInputEl.setAttribute('aria-label', tx(copy.placeholder));
-  searchSubmitEl.innerHTML = `${esc(tx(copy.submit))} <span>${copy.arrow}</span>`;
+  searchSubmitEl.innerHTML = `${esc(tx(copy.submit))} <span>${icon(copy.icon)}</span>`;
   searchHintEl.innerHTML = `<i class="live-dot"></i> ${esc(tx(copy.hint))}`;
 }
 
@@ -643,7 +664,7 @@ function agentRefsHtml(courses, subtitles) {
     const badge = s.transcript_type === 'asr'
       ? ` · <span class="transcript-badge">${tx('AI 转写','AI transcript')}</span>` : '';
     return `<a class="agent-ref agent-ref-sub" href="${esc(link)}" target="_blank" rel="noopener">
-      <span class="agent-ref-time">▶ ${esc(s.time)}</span>
+      <span class="agent-ref-time">${icon('play')} ${esc(s.time)}</span>
       <span class="agent-ref-body"><strong>${esc(s.text)}</strong><small>${esc(s.course_title)}${s.part_title ? ' · ' + esc(s.part_title) : ''}${badge}</small></span>
     </a>`;
   }).join('');
@@ -665,7 +686,7 @@ function renderAgentAnswer(data, question) {
   const reply = data.reply || data.error || tx('Agent 服务暂不可用','Agent service is unavailable');
   agentAnswerEl.innerHTML = `
     <div class="agent-answer-head">
-      <span class="agent-answer-badge">✳ ${esc(tx('Agent 回答'))}</span>
+      <span class="agent-answer-badge">${icon('spark')} ${esc(tx('Agent 回答'))}</span>
       <span class="agent-answer-q">${esc(tx('问题：'))}${esc(question)}</span>
       ${provider}
     </div>
@@ -697,7 +718,7 @@ function showAgentLoading(question) {
   kickerEl.innerHTML = `AGENT Q&A <span>·</span> ${tx('站内课程问答','Grounded in the course index')}`;
   agentAnswerEl.hidden = false;
   agentAnswerEl.innerHTML = `<div class="agent-answer-head">
-      <span class="agent-answer-badge">✳ ${esc(tx('Agent 回答'))}</span>
+      <span class="agent-answer-badge">${icon('spark')} ${esc(tx('Agent 回答'))}</span>
       <span class="agent-answer-q">${esc(tx('问题：'))}${esc(question)}</span>
     </div>
     <div class="agent-answer-loading"><i></i> ${esc(tx('正在检索站内课程…'))}</div>`;
@@ -880,12 +901,43 @@ if (mainNav && navIndicator) {
   moveNavIndicator();
 }
 
-document.querySelector('#menuBtn').addEventListener('click', () => toast(tx('发现课程 · 字幕搜索 · 课程平台 · 关于','Discover courses · Caption search · Platforms · About')));
+// ── 移动端菜单 ──────────────────────────────────────────────────────────
+const menuBtn = document.querySelector('#menuBtn');
+const mobileMenu = document.querySelector('#mobileMenu');
+
+function setMobileMenu(open) {
+  if (!menuBtn || !mobileMenu) return;
+  mobileMenu.hidden = !open;
+  menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  menuBtn.setAttribute('aria-label', open ? '关闭菜单' : '打开菜单');
+}
+
+if (menuBtn && mobileMenu) {
+  menuBtn.addEventListener('click', event => {
+    event.stopPropagation();
+    setMobileMenu(mobileMenu.hidden);
+  });
+  mobileMenu.addEventListener('click', () => setMobileMenu(false));
+  document.querySelector('#mobileApplyBtn').addEventListener('click', event => {
+    event.stopPropagation();
+    setMobileMenu(false);
+    document.querySelector('#applyBtn').click();
+  });
+  document.addEventListener('click', event => {
+    if (mobileMenu.hidden) return;
+    if (event.target.closest('#mobileMenu') || event.target.closest('#menuBtn')) return;
+    setMobileMenu(false);
+  });
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 620) setMobileMenu(false);
+  });
+}
 
 document.addEventListener('keydown', e => {
   if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); document.querySelector('#searchInput').focus(); }
   if (e.key === 'Escape') {
     document.querySelector('#applyModal').classList.add('hidden');
+    setMobileMenu(false);
   }
 });
 

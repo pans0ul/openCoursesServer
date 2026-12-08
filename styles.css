@@ -142,3 +142,16 @@ footer>span{font-size:13px}
 .rate-row{display:flex;align-items:center;gap:6px;margin:0 0 8px;font-size:11px;color:#8d949e}
 .rate-star{border:0;background:none;padding:0 1px;font-size:15px;line-height:1;color:#d7dae2;cursor:pointer;transition:color .15s}
 .rate-star:hover,.rate-star.on{color:#ffd02f}
+
+/* 统一 SVG 图标：尺寸跟随 font-size，颜色跟随 currentColor，避免系统字体差异。 */
+.icon{display:inline-block;vertical-align:-.125em;flex:none;line-height:1}
+.search-icon{display:inline-flex;align-items:center}
+.search-mode-btn{display:inline-flex;align-items:center;gap:6px}
+.search-submit span{display:inline-flex;align-items:center}
+.filter-button{display:inline-flex;align-items:center;gap:5px}
+.subtitle-count>span{display:inline-flex;align-items:center}
+.timestamp-button{display:inline-flex;align-items:center;gap:5px}
+.agent-ref-time{display:inline-flex;align-items:center;gap:4px}
+.save-button{display:inline-flex;align-items:center}
+.rate-star .icon{display:block}
+.art-star{display:block;line-height:1}
