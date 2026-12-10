@@ -13,7 +13,7 @@ TARGET = ROOT / "workers" / "guozhen-api" / "public"
 
 FILES = [
     "index.html", "about.html", "account.html", "account.js", "app.js",
-    "styles.css", "privacy.html", "terms.html", "robots.txt", "sitemap.xml",
+    "styles.css", "privacy.html", "terms.html", "404.html", "robots.txt", "sitemap.xml",
 ]
 DIRS = ["logos"]
 

@@ -119,6 +119,9 @@ const PLAN_LABELS = {
 const esc = s => String(s||'').replace(/[&<>"']/g,
   c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+// 封面等外部图片统一走 HTTPS：B站封面给的是 http://，HTTPS 页面上会变成混合内容。
+const httpsUrl = url => String(url||'').replace(/^http:\/\//i, 'https://');
+
 const platformFor = name => PLATFORMS.find(p=>p.name===name) || PLATFORMS[0];
 const displayPlatform = name => language === 'en' ? ({'B站公开课':'Bilibili','中国大学MOOC':'China University MOOC','学堂在线':'XuetangX','网易公开课':'NetEase Open Course'}[name] || name) : name;
 const displayTag = tag => language === 'en' ? ({'国学':'Chinese classics','儒家经典':'Confucian classics','佛学':'Buddhist studies','佛家典籍':'Buddhist scriptures','道家思想':'Daoist philosophy','道家经典':'Daoist classics','中国哲学':'Chinese philosophy'}[tag] || tag) : tag;
@@ -189,7 +192,8 @@ function coverHtml(course, cls='') {
   const p = platformFor(course.platform);
   const fallback = `<div class="cover-fallback" style="background:${p.color}">${p.logo ? `<img class="cover-platform-logo" src="${p.logo}" alt="${esc(displayPlatform(course.platform))}" onerror="this.remove()">` : p.mark}</div>`;
   if (course.cover_url) {
-    return `<img src="${esc(course.cover_url)}" alt="${esc(course.title)}"
+    return `<img src="${esc(httpsUrl(course.cover_url))}" alt="${esc(course.title)}"
+              referrerpolicy="no-referrer"
               onerror="this.style.display='none';this.nextElementSibling.style.display='flex'"
               class="${cls}" loading="lazy">
             <div class="cover-fallback" style="display:none;background:${p.color}">${p.logo ? `<img class="cover-platform-logo" src="${p.logo}" alt="${esc(displayPlatform(course.platform))}" onerror="this.remove()">` : p.mark}</div>`;
@@ -241,7 +245,7 @@ function renderSubtitleHits(hits) {
         const link = buildTimestampUrl(videoUrl, h.platform, secs);
         const can  = supportsDeeplink(h.platform);
         return `<div class="sub-hit">
-          ${h.cover_url ? `<img src="${esc(h.cover_url)}" class="sub-cover" loading="lazy" onerror="this.style.display='none'">` : ''}
+          ${h.cover_url ? `<img src="${esc(httpsUrl(h.cover_url))}" referrerpolicy="no-referrer" class="sub-cover" loading="lazy" onerror="this.style.display='none'">` : ''}
           <a class="sub-ts" href="${esc(link)}" target="_blank" rel="noopener"
              onclick="toast('${can ? (language === 'en' ? 'Jump to ' : '跳转到 ')+h.time : (language === 'en' ? 'Go to ' : '请手动定位到 ')+h.time}')">
             ${icon('play')} ${esc(h.time)}
@@ -616,7 +620,7 @@ async function sendAgentMessage() {
           style="display:flex;align-items:center;gap:8px;background:var(--bg);
                  border:1px solid var(--border);border-radius:8px;padding:7px 10px;
                  text-decoration:none;color:var(--text-1);font-size:.8rem">
-          ${c.cover_url ? `<img src="${esc(c.cover_url)}" style="width:40px;height:28px;object-fit:cover;border-radius:4px;flex-shrink:0" loading="lazy" onerror="this.style.display='none'">` : `<span style="width:28px;height:28px;border-radius:4px;background:${p.color};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.75rem;flex-shrink:0">${p.mark}</span>`}
+          ${c.cover_url ? `<img src="${esc(httpsUrl(c.cover_url))}" referrerpolicy="no-referrer" style="width:40px;height:28px;object-fit:cover;border-radius:4px;flex-shrink:0" loading="lazy" onerror="this.style.display='none'">` : `<span style="width:28px;height:28px;border-radius:4px;background:${p.color};color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.75rem;flex-shrink:0">${p.mark}</span>`}
           <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(c.title)}</span>
           <span style="color:${p.color};font-size:.7rem;flex-shrink:0">${esc(c.platform)}</span>
         </a>`;
@@ -679,7 +683,7 @@ function agentRefsHtml(courses, subtitles) {
     const meta = [displayPlatform(c.platform), c.category].filter(Boolean).map(esc).join(' · ');
     return `<a class="agent-ref" href="${esc(c.url)}" target="_blank" rel="noopener">
       ${c.cover_url
-        ? `<img src="${esc(c.cover_url)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+        ? `<img src="${esc(httpsUrl(c.cover_url))}" referrerpolicy="no-referrer" alt="" loading="lazy" onerror="this.style.display='none'">`
         : `<span class="agent-ref-mark" style="background:${p.color}">${esc(p.mark)}</span>`}
       <span class="agent-ref-body"><strong>${esc(c.title)}</strong><small>${meta}</small></span>
       <span class="agent-ref-arrow">↗</span>

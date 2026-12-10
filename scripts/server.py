@@ -1730,7 +1730,8 @@ def handle_a2a_task(task_data, base_url):
 # 源码 / .git 都会变成可下载文件，因此必须显式允许，而不是显式禁止。
 STATIC_FILES = {
     "/", "/index.html", "/about.html", "/account.html",
-    "/terms.html", "/privacy.html", "/app.js", "/account.js", "/legal.js", "/styles.css",
+    "/terms.html", "/privacy.html", "/404.html",
+    "/app.js", "/account.js", "/legal.js", "/styles.css",
     "/robots.txt", "/sitemap.xml",
 }
 STATIC_DIRS = ("/logos/",)
@@ -1754,6 +1755,27 @@ class Handler(SimpleHTTPRequestHandler):
         if self._cache_control:
             self.send_header("Cache-Control", self._cache_control)
         super().end_headers()
+
+    def send_error(self, code, message=None, explain=None):
+        # 404 返回站点页面，与线上 Worker（not_found_handling: 404-page）保持一致。
+        if code == 404:
+            self.serve_404_page()
+            return
+        super().send_error(code, message, explain)
+
+    def serve_404_page(self):
+        page = ROOT / "404.html"
+        if not page.is_file():
+            self.json_response({"error": "not found"}, 404)
+            return
+        body = page.read_bytes()
+        self.send_response(404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def json_response(self, obj, status=200, headers=None):
         body = json.dumps(obj, ensure_ascii=False, indent=None).encode()
@@ -2165,7 +2187,11 @@ class Handler(SimpleHTTPRequestHandler):
         if urlparse(self.path).path.endswith((".html", ".css", ".js", ".svg")):
             self._cache_control = "no-cache"
         if not static_path_allowed(urlparse(self.path).path):
-            self.json_response({"error": "not found"}, 404)
+            # 未知页面走站点 404；未知接口保持 JSON。
+            if path.startswith("/api/"):
+                self.json_response({"error": "not found"}, 404)
+            else:
+                self.serve_404_page()
             return
         super().do_GET()
 

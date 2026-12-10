@@ -59,6 +59,15 @@ class StaticWhitelistTests(unittest.TestCase):
         self.assertEqual(self.status("/.env", method="HEAD"), 404)
         self.assertEqual(self.status("/index.html", method="HEAD"), 200)
 
+    def test_unknown_path_returns_the_site_404_page(self):
+        request = urllib.request.Request(self.base + "/no-such-page", method="GET")
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(request, timeout=10)
+        self.assertEqual(caught.exception.code, 404)
+        body = caught.exception.read().decode("utf-8")
+        self.assertIn("这一页没找到", body)
+        self.assertEqual(self.status("/404.html"), 200)
+
     def test_whitelist_helper_rejects_parent_traversal(self):
         self.assertFalse(server.static_path_allowed("/logos/../.env"))
         self.assertFalse(server.static_path_allowed("/logos/sub/../../.env"))

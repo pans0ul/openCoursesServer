@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta name="theme-color" content="#ffffff"/>
+  <title>页面不存在 · 果真Server</title>
+  <meta name="robots" content="noindex, follow"/>
+  <link rel="icon" type="image/svg+xml" href="/logos/favicon-zh.svg?v=20261129"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="/logos/apple-touch-icon.png?v=20261210"/>
+  <link rel="stylesheet" href="/styles.css"/>
+  <style>
+    .notfound{max-width:720px;margin:0 auto;padding:96px 24px 112px;text-align:center}
+    .notfound-code{font-size:14px;letter-spacing:3px;color:#8e91a0;font-weight:600}
+    .notfound h1{font-size:44px;line-height:1.2;letter-spacing:-1px;margin:16px 0 12px;color:#1c1c1e;font-weight:500}
+    .notfound p{font-size:15px;line-height:1.8;color:#555a6a;margin:0 auto;max-width:480px}
+    .notfound-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:32px}
+    .notfound-primary,.notfound-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 24px;border-radius:9999px;font-size:14px;font-weight:600;text-decoration:none}
+    .notfound-primary{background:#1c1c1e;color:#fff}
+    .notfound-primary:hover{background:#2c2c34}
+    .notfound-secondary{border:1px solid #c7cad5;color:#1c1c1e;background:#fff}
+    .notfound-secondary:hover{background:#f7f8fa}
+    .notfound-primary:focus-visible,.notfound-secondary:focus-visible{outline:3px solid #ffd02f;outline-offset:2px}
+    @media(max-width:620px){.notfound{padding:64px 20px 80px}.notfound h1{font-size:32px}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="果真首页">
+      <img class="brand-logo" src="/logos/guozhen.svg?v=20261129" alt="果真Server logo"/><span>果真Server</span>
+    </a>
+    <nav class="main-nav" aria-label="主导航">
+      <a href="/">发现课程</a>
+      <a href="/about">关于</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="notfound">
+      <div class="notfound-code">ERROR 404</div>
+      <h1>这一页没找到</h1>
+      <p>链接可能已经失效，或者这门课程已从索引中下线。回到首页，仍然可以按课程名称或视频字幕继续搜索。</p>
+      <div class="notfound-actions">
+        <a class="notfound-primary" href="/">回到首页</a>
+        <a class="notfound-secondary" href="/#discover">搜索课程</a>
+      </div>
+    </div>
+  </main>
+
+  <footer style="max-width:none;height:auto;min-height:80px;margin:0;padding:24px max(calc((100vw - 1200px)/2),5.3vw);background:#1c1c1e;color:#a5a8b5;border-top:0;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap">
+    <a href="/" style="display:flex;align-items:center;gap:8px;color:#fff;font-weight:600;font-size:16px;text-decoration:none">
+      <img src="/logos/guozhen.svg?v=20261129" alt="果真Server logo" style="width:28px;height:28px;border-radius:8px"/>
+      <span>果真Server</span>
+    </a>
+    <span style="font-size:13px">真实公开课数据开放平台 · 课程内容及播放由原平台提供</span>
+    <span style="font-size:13px">© 2026 果真Server</span>
+  </footer>
+</body>
+</html>
