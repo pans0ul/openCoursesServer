@@ -18,6 +18,7 @@
       'Open Course Data Platform · Course content and playback are provided by the original platforms',
     ],
     footerCopyright: ['© 2026 果真Server', '© 2026 GuozhenServer'],
+    footerGithub: ['GitHub 开源', 'Open source on GitHub'],
   };
 
   const page = document.body.dataset.legalPage === 'privacy' ? 'privacy' : 'terms';

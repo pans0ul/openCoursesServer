@@ -135,6 +135,50 @@ class SocialImageTests(unittest.TestCase):
                 self.assertIn('sizes="180x180"', html)
 
 
+class FooterGithubTests(unittest.TestCase):
+    REPO = "https://github.com/pans0ul/openCoursesServer"
+    PAGES_WITH_FOOTER = ("index.html", "about.html", "account.html",
+                         "terms.html", "privacy.html", "404.html")
+
+    def test_every_footer_links_to_the_public_repo(self):
+        for page in self.PAGES_WITH_FOOTER:
+            with self.subTest(page=page):
+                html = (ROOT / page).read_text(encoding="utf-8")
+                footer = html.split("<footer", 1)[1]
+                self.assertIn(f'href="{self.REPO}"', footer)
+                self.assertIn('class="footer-github"', footer)
+                self.assertIn('target="_blank"', footer)
+                self.assertIn('rel="noopener"', footer)
+                self.assertIn("GitHub 开源", footer)
+
+    def test_footer_link_reuses_the_shared_github_icon(self):
+        icon = (ROOT / "logos" / "github.svg").read_text(encoding="utf-8")
+        self.assertIn('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"', icon)
+        self.assertIn("<path", icon)
+        css = (ROOT / "styles.css").read_text(encoding="utf-8")
+        self.assertIn('mask:url("/logos/github.svg")', css)
+        for page in self.PAGES_WITH_FOOTER:
+            with self.subTest(page=page):
+                footer = (ROOT / page).read_text(encoding="utf-8").split("<footer", 1)[1]
+                self.assertIn('class="footer-github-icon"', footer)
+                self.assertNotIn('<svg viewBox="0 0 16 16"', footer,
+                                 "图标应引用 logos/github.svg，而不是每页复制路径")
+
+    def test_footer_github_label_follows_language_switch(self):
+        legal = (ROOT / "legal.js").read_text(encoding="utf-8")
+        self.assertIn("footerGithub", legal)
+        about = (ROOT / "about.html").read_text(encoding="utf-8")
+        self.assertIn("footerGithub", about)
+        self.assertIn("Open source on GitHub", about)
+
+    def test_organization_schema_mentions_the_repo(self):
+        head = parse_head("index.html")
+        data = json.loads(head.jsonld[0])
+        organization = next(node for node in data["@graph"]
+                            if node["@type"] == "Organization")
+        self.assertEqual(organization["sameAs"], [self.REPO])
+
+
 class SitemapTests(unittest.TestCase):
     def test_sitemap_matches_canonical_urls_and_has_lastmod(self):
         namespace = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9"}

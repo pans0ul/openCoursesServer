@@ -72,6 +72,11 @@ footer .footer-brand{flex:none;white-space:nowrap}
 .footer-meta a:focus-visible{outline:2px solid #ffd02f;outline-offset:2px;border-radius:2px}
 .footer-sep{color:#5b5d66;margin:0 8px}
 .footer-email-wrap{white-space:nowrap}
+.footer-github{display:inline-flex;align-items:center;gap:8px;color:#e6e7eb;font-size:13px;font-weight:500;line-height:1.4;white-space:nowrap;text-decoration:none;transition:color .15s}
+.footer-github-icon{width:18px;height:18px;flex:none;background:currentColor;-webkit-mask:url("/logos/github.svg") center/contain no-repeat;mask:url("/logos/github.svg") center/contain no-repeat}
+.footer-github:hover{color:#fff}
+.footer-github:hover .footer-github-icon{background:#ffd02f}
+.footer-github:focus-visible{outline:2px solid #ffd02f;outline-offset:3px;border-radius:4px}
 @media(max-width:900px){
   footer{flex-wrap:nowrap;gap:24px}
   .footer-meta{align-items:flex-start;text-align:left}
